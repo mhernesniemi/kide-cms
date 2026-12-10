@@ -7,6 +7,14 @@ changed, or against a newer tag to see what upstream has fixed since.
 Format: [Keep a Changelog](https://keepachangelog.com). Versions are git tags
 (`v<version>`) on this repo; `create-kide-app` scaffolds from the latest tag.
 
+## [0.43.6] - 2026-12-10
+
+### Changed
+
+- New blank projects no longer cache `/` and `/blog/*` through `routeRules` in `astro.config.mjs`. The marketing
+  starter sets `maxAge` on its own pages instead ([#17](https://github.com/mhernesniemi/kide-cms/issues/17)). Existing
+  projects don't need to change anything.
+
 ## [0.43.5] - 2026-12-10
 
 ### Fixed
