@@ -9,7 +9,7 @@ const doc = await cms["front-page"].findOne({ status: isPreview ? "any" : "publi
 const blocks = parseBlocks(doc?.blocks);
 
 if (isPreview) Astro.cache.set(false);
-else Astro.cache.set({ tags: ["front-page"] });
+else Astro.cache.set({ maxAge: 86400, swr: 3600, tags: ["front-page"] });
 ---
 
 <PublicLayout title="Acme" description={doc?.seoDescription} cmsDoc={doc ? `front-page:${doc._id}` : undefined}>
