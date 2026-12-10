@@ -55,6 +55,8 @@ jobs:
       - run: node scripts/verify-sveltekit.mjs --target=cloudflare --starter=marketing
       - run: pnpm verify:starters
       - run: node scripts/verify-upgrade.mjs
+        env:
+          KIDE_VERIFY_ALLOW_CAREFUL: ${{ vars.KIDE_VERIFY_ALLOW_CAREFUL }}
       # Real create-kide-app → `pnpm dev` → first request, for every starter × mode × target.
       - run: git clone --depth 1 https://github.com/mhernesniemi/create-kide-app.git "$RUNNER_TEMP/create-kide-app"
       - run: pnpm install --no-frozen-lockfile

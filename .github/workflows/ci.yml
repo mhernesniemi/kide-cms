@@ -89,6 +89,8 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: node scripts/verify-upgrade.mjs
+        env:
+          KIDE_VERIFY_ALLOW_CAREFUL: ${{ vars.KIDE_VERIFY_ALLOW_CAREFUL }}
 
   verify-sveltekit:
     name: SvelteKit target builds and serves
