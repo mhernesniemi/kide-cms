@@ -13,8 +13,8 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versions are git tags
 
 - Publishing a translation runs the collection's `beforePublish` and `afterPublish` hooks
   ([#18](https://github.com/mhernesniemi/kide-cms/issues/18)).
-- New blank projects no longer cache `/` and `/blog/*` for 24 hours with nothing to invalidate them. The marketing
-  starter sets its cache lifetime on its own pages ([#17](https://github.com/mhernesniemi/kide-cms/issues/17)).
+- New embedded Cloudflare projects start in `pnpm dev` again. Fresh installs that pick up Vite 8.4 failed with
+  "Error during dependency optimization".
 
 ## [0.43.4] - 2026-11-25
 
