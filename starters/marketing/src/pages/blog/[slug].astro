@@ -13,7 +13,7 @@ if (!doc) {
 }
 
 if (isPreview) Astro.cache.set(false);
-else Astro.cache.set({ tags: cacheTags("posts", doc._id) });
+else Astro.cache.set({ maxAge: 86400, swr: 3600, tags: cacheTags("posts", doc._id) });
 ---
 
 <PublicLayout title={doc.title} description={doc.seoDescription} cmsDoc={`posts:${doc._id}`}>

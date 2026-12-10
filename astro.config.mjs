@@ -18,8 +18,4 @@ export default defineConfig({
   cache: {
     provider: memoryCache(),
   },
-  routeRules: {
-    "/blog/[...slug]": { maxAge: 86400, swr: 3600 },
-    "/": { maxAge: 86400, swr: 3600 },
-  },
 });
