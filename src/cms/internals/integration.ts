@@ -15,11 +15,17 @@ const packageDir = realpathSync(path.dirname(fileURLToPath(import.meta.url)));
 const packageRoot = path.dirname(packageDir);
 const packagePath = (...segments: string[]) => path.join(packageRoot, ...segments);
 
-// Embedded, Astro's server dep scan globs the SvelteKit adapter, whose unresolvable imports abort the scan.
+// Embedded, Astro's server dep scan globs the SvelteKit adapter and the Node-only tsx launchers, which abort the scan.
 const skipSvelteKitScan: Plugin = {
   name: "kide:skip-sveltekit-scan",
   configEnvironment: (name) =>
-    name === "client" ? undefined : { optimizeDeps: { entries: [`!${packagePath("internals", "sveltekit")}/**`] } },
+    name === "client"
+      ? undefined
+      : {
+          optimizeDeps: {
+            entries: [`!${packagePath("internals", "sveltekit")}/**`, `!${packagePath("internals")}/*.mjs`],
+          },
+        },
 };
 
 export interface CmsIntegrationOptions {
