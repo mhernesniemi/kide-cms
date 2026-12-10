@@ -8,7 +8,7 @@ const posts = await cms.posts.find({
   limit: 50,
 });
 
-Astro.cache.set({ tags: ["posts"] });
+Astro.cache.set({ maxAge: 86400, swr: 3600, tags: ["posts"] });
 ---
 
 <PublicLayout title="Blog" description="News, guides, and customer stories.">
