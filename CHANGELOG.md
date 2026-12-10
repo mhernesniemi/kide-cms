@@ -7,6 +7,15 @@ changed, or against a newer tag to see what upstream has fixed since.
 Format: [Keep a Changelog](https://keepachangelog.com). Versions are git tags
 (`v<version>`) on this repo; `create-kide-app` scaffolds from the latest tag.
 
+## [0.43.5] - 2026-12-10
+
+### Fixed
+
+- Publishing a translation runs the collection's `beforePublish` and `afterPublish` hooks
+  ([#18](https://github.com/mhernesniemi/kide-cms/issues/18)).
+- New blank projects no longer cache `/` and `/blog/*` for 24 hours with nothing to invalidate them. The marketing
+  starter sets its cache lifetime on its own pages ([#17](https://github.com/mhernesniemi/kide-cms/issues/17)).
+
 ## [0.43.4] - 2026-11-25
 
 ### Fixed
