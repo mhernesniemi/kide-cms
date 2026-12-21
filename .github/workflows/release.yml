@@ -9,17 +9,76 @@ on:
   push:
     tags:
       - "v*"
+  # Runs the checks without publishing.
+  workflow_dispatch:
 
 jobs:
+  # A tag push does not trigger the branch CI workflow, so the release runs every check itself.
+  verify:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      matrix:
+        include:
+          - name: Check + test
+            run: |
+              pnpm check
+              pnpm --filter @kidecms/wordpress check
+              pnpm --filter @kidecms/wordpress test
+              pnpm test
+              pnpm test:workers
+              pnpm verify:pack
+          - name: Package mode
+            run: pnpm verify:package
+          - name: Cloudflare
+            run: pnpm verify:cloudflare
+          - name: SvelteKit blank
+            run: node scripts/verify-sveltekit.mjs
+          - name: SvelteKit marketing
+            run: node scripts/verify-sveltekit.mjs --starter=marketing
+          - name: SvelteKit marketing package
+            run: node scripts/verify-sveltekit.mjs --mode=package --starter=marketing
+          - name: SvelteKit marketing cloudflare
+            run: node scripts/verify-sveltekit.mjs --target=cloudflare --starter=marketing
+          - name: Starters
+            run: pnpm verify:starters
+          - name: Upgrade
+            run: node scripts/verify-upgrade.mjs
+          - name: Scaffold local
+            scaffold: true
+            run: node scripts/verify-scaffold.mjs --target=local
+          - name: Scaffold cloudflare
+            scaffold: true
+            run: node scripts/verify-scaffold.mjs --target=cloudflare
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # verify-upgrade.mjs needs the previous v* tag reachable from HEAD
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22.23.4
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - if: matrix.scaffold
+        run: |
+          git clone --depth 1 https://github.com/mhernesniemi/create-kide-app.git "$RUNNER_TEMP/create-kide-app"
+          pnpm --dir "$RUNNER_TEMP/create-kide-app" install --no-frozen-lockfile
+      - run: ${{ matrix.run }}
+        env:
+          KIDE_VERIFY_ALLOW_CAREFUL: ${{ vars.KIDE_VERIFY_ALLOW_CAREFUL }}
+          KIDE_SCAFFOLDER: ${{ matrix.scaffold && format('{0}/create-kide-app/index.js', runner.temp) || '' }}
+
   publish:
+    needs: verify
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     permissions:
       contents: write # GitHub Release creation
       id-token: write # npm provenance
     steps:
       - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0 # verify-upgrade.mjs needs the previous v* tag reachable from HEAD
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
@@ -38,32 +97,6 @@ jobs:
             echo "Tag v$TAG does not match src/cms/package.json version $PKG" >&2
             exit 1
           fi
-
-      # Full gate — a tag push does not trigger the branch CI workflow, so the
-      # release must run everything itself before publishing.
-      - run: pnpm check
-      - run: pnpm --filter @kidecms/wordpress check
-      - run: pnpm --filter @kidecms/wordpress test
-      - run: pnpm test
-      - run: pnpm test:workers
-      - run: pnpm verify:pack
-      - run: pnpm verify:package
-      - run: pnpm verify:cloudflare
-      - run: node scripts/verify-sveltekit.mjs
-      - run: node scripts/verify-sveltekit.mjs --starter=marketing
-      - run: node scripts/verify-sveltekit.mjs --mode=package --starter=marketing
-      - run: node scripts/verify-sveltekit.mjs --target=cloudflare --starter=marketing
-      - run: pnpm verify:starters
-      - run: node scripts/verify-upgrade.mjs
-        env:
-          KIDE_VERIFY_ALLOW_CAREFUL: ${{ vars.KIDE_VERIFY_ALLOW_CAREFUL }}
-      # Real create-kide-app → `pnpm dev` → first request, for every starter × mode × target.
-      - run: git clone --depth 1 https://github.com/mhernesniemi/create-kide-app.git "$RUNNER_TEMP/create-kide-app"
-      - run: pnpm install --no-frozen-lockfile
-        working-directory: ${{ runner.temp }}/create-kide-app
-      - run: node scripts/verify-scaffold.mjs
-        env:
-          KIDE_SCAFFOLDER: ${{ runner.temp }}/create-kide-app/index.js
 
       # Versioned on its own: skipped when this version is already on npm. pnpm pack
       # rewrites the workspace:* dev dependency; npm publishes the tarball (OIDC).
