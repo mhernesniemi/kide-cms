@@ -7,6 +7,22 @@ changed, or against a newer tag to see what upstream has fixed since.
 Format: [Keep a Changelog](https://keepachangelog.com). Versions are git tags
 (`v<version>`) on this repo; `create-kide-app` scaffolds from the latest tag.
 
+## [0.44.0] - 2026-12-21
+
+### Added
+
+- PostgreSQL support on Node.js. Set `database: { dialect: "postgres" }` in `cms.config.ts`, point
+  `src/cms/adapters/db.ts` at `@kidecms/core/platform/node/postgres` and set `CMS_DATABASE_URL` (or `DATABASE_URL`).
+  `cms:push`, migrations (`kide migrate`, `CMS_MIGRATE_ON_BOOT`), site search (with `pg_trgm` when available) and
+  everything else work as on SQLite. `cms:push` only touches Kide's `cms_*` tables, so the CMS can share a database
+  with your app. `create-kide-app` asks for the database on the Node target. Existing projects don't need to change
+  anything.
+- `CMS_DATABASE_POOL_SIZE` sets the PostgreSQL connection pool size (default 10).
+
+### Fixed
+
+- Site search with several words works on SQLite and D1. It used to fail with an FTS5 syntax error.
+
 ## [0.43.7] - 2026-12-21
 
 ### Fixed
