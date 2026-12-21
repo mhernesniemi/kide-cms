@@ -7,6 +7,14 @@ changed, or against a newer tag to see what upstream has fixed since.
 Format: [Keep a Changelog](https://keepachangelog.com). Versions are git tags
 (`v<version>`) on this repo; `create-kide-app` scaffolds from the latest tag.
 
+## [0.43.7] - 2026-12-21
+
+### Fixed
+
+- The rich text link dialog searches the linkable collections and uses their real URLs. It no longer expects `pages`
+  and `posts` collections or a `/blog/` prefix ([#21](https://github.com/mhernesniemi/kide-cms/issues/21)).
+- The collection API returns 404 for an unknown collection instead of a 500.
+
 ## [0.43.6] - 2026-12-10
 
 ### Changed
