@@ -57,7 +57,7 @@ pnpm build            # production build
 pnpm preview          # preview production build
 pnpm check            # astro check (types) + eslint (lint)
 pnpm test             # vitest (unit + generator golden + in-memory DB integration)
-pnpm test:postgres    # the core suites again on Postgres (in-process PGlite)
+KIDE_TEST_DIALECT=postgres pnpm exec vitest run src/cms/core/__tests__   # the core suites on Postgres (PGlite)
 pnpm format           # prettier --write .
 pnpm cms:generate     # regenerate src/cms/.generated/ from cms.config.ts
 pnpm cms:admin        # create an admin user from CLI
@@ -66,7 +66,7 @@ pnpm cms:upgrade      # in embedded/ejected client projects: prepare/apply a rel
 pnpm cms:restore      # restore files from the latest upgrade backup
 pnpm verify:pack      # assert the @kidecms/core publish manifest ships only managed files
 pnpm verify:package   # assemble a package-mode project from HEAD, build+boot it, test eject
-pnpm verify:postgres  # package-mode Postgres project (adapters/postgres) on a real server: push, migrate, build, boot, requests
+node scripts/verify-postgres.mjs   # package-mode Postgres project (adapters/postgres) on a real server: push, migrate, build, boot, requests
                       # uses KIDE_VERIFY_POSTGRES_URL, else a throwaway docker postgres:17 container
 pnpm verify:starters  # assemble each starters/* overlay, check+seed+build it
 node scripts/verify-scaffold.mjs   # real create-kide-app for every starter × mode × target (--database=postgres needs Postgres on :5432 or CMS_DATABASE_URL), then `pnpm dev` + first request
@@ -138,7 +138,7 @@ The two modes share one source, so source drift is impossible by construction. W
 - **Treat project-owned files as public API.** Changes to `cms.config.ts`'s shape, `runtime.ts` wiring, adapter signatures, `fields/` conventions, or root configs land in every package-mode user's `careful-review.patch` — that's a breaking change even when everything compiles. Prefer designs that keep the change inside the package. Quality metric: outside major versions, package users should upgrade with **only a dependency bump** (empty careful-review.patch) almost always.
 - **Keep the boundary small and stable.** New user extension points need a strong reason. Adding/moving a managed dir means updating every copy of the boundary: the classification in `internals/upgrade.ts`, the `files` whitelist in `src/cms/package.json`, `MANAGED_DIRS` in `internals/eject.ts`, `scripts/verify-package-mode.mjs`, `scripts/verify-pack.mjs`, and `create-kide-app/index.js` (separate repo). Grep for `MANAGED` to find them all.
 - **One coordinated release.** The git tag, root `package.json` version, and `src/cms/package.json` version move together; the npm artifact and the template tag are the same source at the same commit (the release workflow enforces the version match).
-- **Test the full matrix before release**: embedded (`check`, `test`, `test:postgres`, `test:workers`) × package (`verify:pack`, `verify:package`) × Postgres (`verify:postgres`) × Cloudflare (`verify:cloudflare`). The release workflow runs all of it — never bypass with a manual publish.
+- **Test the full matrix before release**: embedded (`check`, `test`, `test:workers`, and `test` on Postgres) × package (`verify:pack`, `verify:package`) × Postgres (`scripts/verify-postgres.mjs`) × Cloudflare (`verify:cloudflare`). The release workflow runs all of it — never bypass with a manual publish.
 - **Eject stays boring, explicit, and one-way.** No clever flags, no partial ejects, no undo.
 - **Embedded users keep receiving upgrade packets.** Ownership is not abandonment — keep `upgrade.ts`'s path classification current as the tree evolves.
 
@@ -169,7 +169,7 @@ pnpm cms:generate && pnpm cms:push
 
 `cms:push` (`internals/push.ts`) applies the generated Drizzle schema to the local SQLite DB without a TTY for **additive** changes (new tables/columns) and skips the lazily-created FTS `cms_search_index*` tables (same intent as `drizzle.config`'s `tablesFilter`). A column **rename or drop** is ambiguous and drizzle-kit's resolver still needs a terminal — `cms:push` detects this and prints guidance: run `RECREATE=<slugs> pnpm cms:push` (or `--recreate=<slugs>`) to drop+recreate the named tables (plus their `_translations`/`_versions`) and re-run, DROP the affected table first (data loss, fine for a dev DB you're repopulating) and re-run, or hand-write a migration. For Cloudflare D1, keep using `drizzle-kit push` / wrangler.
 
-**Postgres** (`database: { dialect: "postgres" }` in cms.config, Node only): the generator writes a `pg-core` schema (`export const dialect` tells the runtime), `adapters/db.ts` re-exports `platform/node/postgres`, and `CMS_DATABASE_URL` (or `DATABASE_URL`) is a `postgres://` URL. Dialect-specific SQL goes through `core/dialect.ts` (`isPostgres`, `executeSql`, `selectSql`); keep both branches covered by running `pnpm test` and `pnpm test:postgres`. Search uses LIKE plus `pg_trgm` (when installable) instead of FTS5, with the same fuzzy re-rank.
+**Postgres** (`database: { dialect: "postgres" }` in cms.config, Node only): the generator writes a `pg-core` schema (`export const dialect` tells the runtime), `adapters/db.ts` re-exports `platform/node/postgres`, and `CMS_DATABASE_URL` (or `DATABASE_URL`) is a `postgres://` URL. Dialect-specific SQL goes through `core/dialect.ts` (`isPostgres`, `executeSql`, `selectSql`); keep both branches covered by running the core suites on both (`KIDE_TEST_DIALECT=postgres`). Search uses LIKE plus `pg_trgm` (when installable) instead of FTS5, with the same fuzzy re-rank.
 
 During normal feature work you rarely run this by hand: `pnpm dev` already pushes on boot and re-pushes whenever `cms.config.ts` or a file in `collections/` changes. `cms:push` is for when the dev server is **not** running. Two caveats when migrating:
 

@@ -21,7 +21,9 @@ jobs:
       - run: pnpm --filter @kidecms/wordpress check
       - run: pnpm --filter @kidecms/wordpress test
       - run: pnpm test
-      - run: pnpm test:postgres
+      - run: pnpm exec vitest run src/cms/core/__tests__
+        env:
+          KIDE_TEST_DIALECT: postgres
       - run: pnpm test:workers
 
   verify-pack:
@@ -61,7 +63,7 @@ jobs:
           node-version: 22.23.4
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm verify:postgres
+      - run: node scripts/verify-postgres.mjs
 
   verify-cloudflare:
     name: Cloudflare target builds + serves

@@ -5,7 +5,7 @@
 // and real requests through setup, content, publish and search.
 //
 // Uses KIDE_VERIFY_POSTGRES_URL when set (a database it may wipe), otherwise starts a
-// throwaway postgres:17 container with Docker. Run: pnpm verify:postgres
+// throwaway postgres:17 container with Docker. Run: node scripts/verify-postgres.mjs
 import { execFileSync, execSync, spawn } from "node:child_process";
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -138,7 +138,7 @@ function applyPostgresOverlay(project, tarball) {
   for (const name of patch.dependencies.remove) delete pkg.dependencies[name];
   for (const name of patch.devDependencies.remove) delete pkg.devDependencies[name];
   pkg.dependencies["@kidecms/core"] = `file:${tarball}`;
-  for (const name of ["test:fixtures", "test:postgres", "test:workers", "check:cloudflare"]) delete pkg.scripts[name];
+  for (const name of ["test:fixtures", "test:workers", "check:cloudflare"]) delete pkg.scripts[name];
   for (const name of [
     "@cloudflare/vitest-pool-workers",
     "@cloudflare/workers-types",

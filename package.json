@@ -14,7 +14,6 @@
     "preview": "astro preview",
     "check": "astro check && tsc -p tsconfig.cloudflare.json && eslint .",
     "test": "pnpm cms:generate && vitest run",
-    "test:postgres": "KIDE_TEST_DIALECT=postgres vitest run src/cms/core/__tests__",
     "test:watch": "vitest",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
@@ -34,7 +33,6 @@
     "verify:cloudflare": "node scripts/verify-cloudflare.mjs",
     "verify:pack": "node scripts/verify-pack.mjs",
     "verify:package": "node scripts/verify-package-mode.mjs",
-    "verify:postgres": "node scripts/verify-postgres.mjs",
     "verify:starters": "node scripts/verify-starters.mjs",
     "dev:preview": "node scripts/dev-preview.mjs",
     "test:workers": "vitest run --config vitest.workers.config.ts"
