@@ -4,9 +4,9 @@
  * workspace package. Import specifiers are identical in both modes, so no code
  * changes — only where the package resolves from.
  *
- * Ejecting is one-way: from here on you own the runtime source and upgrades
- * use the release-packet flow. To try embedded mode without committing, run
- * eject on a branch. For a single small tweak in package mode, prefer
+ * Ejecting is one-way: from here on you own the runtime source, and upstream
+ * changes are yours to merge (diff the release tags). To try it without
+ * committing, run eject on a branch. For a single small tweak in package mode, prefer
  * `pnpm patch @kidecms/core` over ejecting.
  */
 import { execFileSync } from "node:child_process";
@@ -69,9 +69,8 @@ const gitIsDirty = () => {
 
 const readJson = (file: string) => JSON.parse(readFileSync(file, "utf-8"));
 
-// Eject is where the version stamp becomes meaningful: the vendored files'
-// baseline is the installed package version, and the patch-upgrade flow diffs
-// against it. Package-mode scaffolds carry no stamp, so create one here.
+// Records the release the vendored source came from: the tag to diff against
+// when merging upstream changes.
 const writeStamp = (version: string) => {
   const stampPath = path.join(cwd, ".kide-version");
   const existing = existsSync(stampPath) ? readJson(stampPath) : {};
@@ -128,10 +127,6 @@ const eject = () => {
   }
 
   rootPkg.dependencies["@kidecms/core"] = "workspace:*";
-  // The patch-upgrade flow starts existing at eject — make its scripts reachable.
-  rootPkg.scripts = rootPkg.scripts ?? {};
-  rootPkg.scripts["cms:upgrade"] ??= "kide upgrade";
-  rootPkg.scripts["cms:restore"] ??= "kide restore";
   writeFileSync(rootPkgPath, `${JSON.stringify(rootPkg, null, 2)}\n`);
 
   writeStamp(version);
@@ -149,7 +144,9 @@ const eject = () => {
   }
 
   console.log("[kide:eject] Done. The CMS runtime now lives in src/cms/ — read, debug, and modify it freely.");
-  console.log("[kide:eject] Ejecting is one-way; future upgrades use the release-packet flow (pnpm cms:upgrade).");
+  console.log(
+    `[kide:eject] Ejecting is one-way. To take upstream changes, diff release tags against v${version} (see .kide-version).`,
+  );
 };
 
 try {

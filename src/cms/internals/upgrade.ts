@@ -580,9 +580,17 @@ const renderReport = (input: {
   return lines.join("\n");
 };
 
+const DEPRECATION = [
+  "[cms:upgrade] Deprecated: cms:upgrade and cms:restore will be removed in the next minor release.",
+  "  An embedded project owns its runtime source. To take upstream changes, diff the release tags:",
+  "  git diff v<your-version> v<new-version> -- src/cms (in a clone of github.com/mhernesniemi/kide-cms).",
+  "",
+].join("\n");
+
 async function main() {
   const cwd = process.cwd();
   const args = parseArgs(process.argv.slice(2));
+  console.warn(DEPRECATION);
 
   if (args.help) {
     console.log(usage);

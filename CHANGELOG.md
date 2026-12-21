@@ -7,6 +7,19 @@ changed, or against a newer tag to see what upstream has fixed since.
 Format: [Keep a Changelog](https://keepachangelog.com). Versions are git tags
 (`v<version>`) on this repo; `create-kide-app` scaffolds from the latest tag.
 
+## [0.45.0] - 2026-12-21
+
+### Deprecated
+
+- `cms:upgrade` and `cms:restore` (the upgrade packets for embedded projects) print a deprecation warning and will be
+  removed in 0.46. Kide is installed as the `@kidecms/core` package; `kide eject` stays as a one-way exit for projects
+  that need to change the runtime itself, and an ejected project merges upstream changes by diffing release tags.
+
+### Changed
+
+- `kide eject` no longer adds the `cms:upgrade` and `cms:restore` scripts.
+- `create-kide-app` scaffolds package-mode projects only; the `--mode` flag is gone.
+
 ## [0.44.0] - 2026-12-21
 
 ### Added

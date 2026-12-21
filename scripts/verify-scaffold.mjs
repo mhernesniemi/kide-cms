@@ -1,8 +1,8 @@
 #!/usr/bin/env node
-// Scaffolds every starter × mode × target with the real create-kide-app, from this repo's
+// Scaffolds every starter × target with the real create-kide-app, from this repo's
 // committed ref and a freshly packed @kidecms/core, then runs `pnpm dev` like a new user and
 // fails on the first bad response or any logged error. Run: pnpm verify:scaffold
-// Narrow with --starter=blank|<name> --mode=package|embedded --target=local|cloudflare.
+// Narrow with --starter=blank|<name> --target=local|cloudflare.
 // --database=postgres scaffolds PostgreSQL projects instead: they need a Postgres server at
 // localhost:5432 (user, password and database "kide", as in adapters/postgres/compose.yaml) or at CMS_DATABASE_URL.
 // KIDE_SCAFFOLDER=/path/to/create-kide-app/index.js tests an unpublished scaffolder.
@@ -37,14 +37,11 @@ const starters = [
 ];
 const combos = starters
   .flatMap((starter) =>
-    ["package", "embedded"].flatMap((mode) =>
-      ["local", "cloudflare"].map((target) => ({
-        starter,
-        mode,
-        target,
-        database: target === "local" ? (args.database ?? "sqlite") : "d1",
-      })),
-    ),
+    ["local", "cloudflare"].map((target) => ({
+      starter,
+      target,
+      database: target === "local" ? (args.database ?? "sqlite") : "d1",
+    })),
   )
   .filter((combo) => Object.entries(combo).every(([key, value]) => !args[key] || args[key] === value));
 if (combos.length === 0) throw new Error("No combinations match the given filters.");
@@ -66,9 +63,9 @@ const scaffolder = process.env.KIDE_SCAFFOLDER
 const failures = [];
 let port = 4400;
 
-for (const { starter, mode, target, database } of combos) {
-  const label = `${starter}/${mode}/${target}/${database}`;
-  const name = `app-${starter}-${mode}-${target}-${database}`;
+for (const { starter, target, database } of combos) {
+  const label = `${starter}/${target}/${database}`;
+  const name = `app-${starter}-${target}-${database}`;
   const project = path.join(dir, name);
   let logs = "";
   console.log(`\n[scaffold-verify] ${label}: scaffolding from ${ref}`);
@@ -80,7 +77,6 @@ for (const { starter, mode, target, database } of combos) {
         ...scaffolder[1],
         name,
         `--starter=${starter}`,
-        `--mode=${mode}`,
         `--target=${target}`,
         ...(target === "local" ? [`--database=${database}`] : []),
         "--no-github",
@@ -95,7 +91,7 @@ for (const { starter, mode, target, database } of combos) {
           ...process.env,
           KIDE_TEMPLATE_REPO: `file://${root}`,
           KIDE_TEMPLATE_REF: ref,
-          ...(mode === "package" && { KIDE_CORE_SPEC: `file:${tarball}` }),
+          KIDE_CORE_SPEC: `file:${tarball}`,
         },
       },
     );

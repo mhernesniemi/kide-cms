@@ -62,15 +62,15 @@ pnpm format           # prettier --write .
 pnpm cms:generate     # regenerate src/cms/.generated/ from cms.config.ts
 pnpm cms:admin        # create an admin user from CLI
 pnpm cms:describe     # write .kide/model.json + MODEL.md (the migration model manifest)
-pnpm cms:upgrade      # in embedded/ejected client projects: prepare/apply a release-tag core upgrade packet
-pnpm cms:restore      # restore files from the latest upgrade backup
+pnpm cms:upgrade      # deprecated (removed in 0.46): embedded/ejected client projects' release-tag upgrade packet
+pnpm cms:restore      # deprecated (removed in 0.46): restore files from the latest upgrade backup
 pnpm verify:pack      # assert the @kidecms/core publish manifest ships only managed files
 pnpm verify:package   # assemble a package-mode project from HEAD, build+boot it, test eject
 node scripts/verify-postgres.mjs   # package-mode Postgres project (adapters/postgres) on a real server: push, migrate, build, boot, requests
                       # uses KIDE_VERIFY_POSTGRES_URL, else a throwaway docker postgres:17 container
 pnpm verify:starters  # assemble each starters/* overlay, check+seed+build it
-node scripts/verify-scaffold.mjs   # real create-kide-app for every starter × mode × target (--database=postgres needs Postgres on :5432 or CMS_DATABASE_URL), then `pnpm dev` + first request
-                                  # flags: --starter= --mode= --target= --database=  env: KIDE_SCAFFOLDER=<local index.js>
+node scripts/verify-scaffold.mjs   # real create-kide-app for every starter × target (--database=postgres needs Postgres on :5432 or CMS_DATABASE_URL), then `pnpm dev` + first request
+                                  # flags: --starter= --target= --database=  env: KIDE_SCAFFOLDER=<local index.js>
 node scripts/verify-sveltekit.mjs  # assemble the SvelteKit target (adapters/sveltekit), check+build+boot it, drive real requests
                                   # flags: --starter=marketing  --target=cloudflare  --mode=package
 ```
@@ -79,7 +79,7 @@ All `cms:*` scripts run through the `kide` bin (`src/cms/internals/cli.mjs`), wh
 
 > **Migrating content in?** Read `AGENTS.md` (repo root) and run the `/migrate` skill. The short version: `pnpm cms:describe` → read `MODEL.md` → write an importer that matches the value shapes → `createCmsContext().load(items, { dryRun: true })` to validate → import → verify.
 
-> **Upgrading a scaffolded client project?** Package mode: `pnpm add @kidecms/core@latest`, then check the CHANGELOG for schema changes (`pnpm cms:push`) and the rare project-owned-file change — there is no packet flow and no `.kide-version`. Embedded/ejected projects: run `pnpm cms:upgrade <target-tag>` from the client project. It reads `.kide-version`, writes `.kide/upgrade/<from>-to-<to>/`, applies only managed runtime paths when the worktree is clean, and leaves project-sensitive files in `careful-review.patch`. Claude/Codex/Cursor should read `agent-instructions.md` from that packet and finish the merge from there. If no local agent exists, the packet is still complete for manual review. To abandon an upgrade attempt, run `pnpm cms:restore` or preview with `pnpm cms:restore --dry-run`.
+> **Upgrading a scaffolded client project?** Package mode: `pnpm add @kidecms/core@latest`, then check the CHANGELOG for schema changes (`pnpm cms:push`) and the rare project-owned-file change — there is no packet flow and no `.kide-version`. Ejected projects own their runtime source: merge upstream changes by diffing release tags (`git diff v<from> v<to> -- src/cms`, `.kide-version` records the ejected release). `cms:upgrade`/`cms:restore` still work in 0.45 but are deprecated and go in 0.46.
 
 ## Deployment
 
@@ -140,7 +140,7 @@ The two modes share one source, so source drift is impossible by construction. W
 - **One coordinated release.** The git tag, root `package.json` version, and `src/cms/package.json` version move together; the npm artifact and the template tag are the same source at the same commit (the release workflow enforces the version match).
 - **Test the full matrix before release**: embedded (`check`, `test`, `test:workers`, and `test` on Postgres) × package (`verify:pack`, `verify:package`) × Postgres (`scripts/verify-postgres.mjs`) × Cloudflare (`verify:cloudflare`). The release workflow runs all of it — never bypass with a manual publish.
 - **Eject stays boring, explicit, and one-way.** No clever flags, no partial ejects, no undo.
-- **Embedded users keep receiving upgrade packets.** Ownership is not abandonment — keep `upgrade.ts`'s path classification current as the tree evolves.
+- **Embedded is an escape hatch, not a distribution.** Projects are scaffolded in package mode; `kide eject` hands over the source one-way, and ejected projects merge upstream changes themselves. The upgrade-packet flow (`upgrade.ts`, `restore.ts`) is deprecated in 0.45 and removed in 0.46 — don't extend it.
 
 ## Rules
 
