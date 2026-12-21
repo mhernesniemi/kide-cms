@@ -80,15 +80,25 @@ try {
     readFileSync(path.join(project, "src/cms/.generated/schema.ts"), "utf8").includes("drizzle-orm/pg-core"),
     "the generator did not emit a Postgres schema",
   );
-  run("pnpm cms:push", project, env);
+  // An app sharing the database, with index names an app's own auth and pages tables would use.
   await withSql(url, (sql) =>
     sql.unsafe(
-      "CREATE TYPE app_status AS ENUM ('open', 'paid'); CREATE TABLE app_orders (id serial PRIMARY KEY, status app_status)",
+      [
+        "CREATE TYPE app_status AS ENUM ('open', 'paid')",
+        "CREATE TABLE app_orders (id serial PRIMARY KEY, status app_status)",
+        "CREATE TABLE auth_verifications (id text PRIMARY KEY, identifier text)",
+        "CREATE INDEX auth_verifications_identifier_idx ON auth_verifications (identifier)",
+        "CREATE TABLE pages (id serial PRIMARY KEY, updated_at text)",
+        "CREATE INDEX pages_updated_idx ON pages (updated_at)",
+      ].join("; "),
     ),
   );
+  run("pnpm cms:push", project, env);
   const again = capture("pnpm exec kide push", project, env);
   assert(again.includes("Schema already in sync"), `a second push was not a no-op:\n${again}`);
-  await withSql(url, (sql) => sql.unsafe("SELECT 1 FROM app_orders"));
+  await withSql(url, (sql) =>
+    sql.unsafe("SELECT 1 FROM app_orders; SELECT 1 FROM auth_verifications; SELECT 1 FROM pages"),
+  );
   console.log("[pg-verify] ✓ push applies, is idempotent and leaves the app's own tables alone");
 
   run("pnpm db:generate", project, env);

@@ -14,6 +14,17 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versions are git tags
 - **Breaking:** `cms:upgrade` and `cms:restore`, deprecated in 0.45. Ejected projects merge upstream changes by diffing
   release tags (`git diff v<from> v<to> -- src/cms`); `.kide-version` records the release they were ejected from.
 
+### Changed
+
+- Every index Kide creates is now named `cms_*`, like its tables, so Kide can share a Postgres database with an app
+  whose own index names would collide (`auth_verifications_identifier_idx`, `pages_updated_idx`). `cms:push` renames
+  them; projects with committed migrations run `pnpm db:generate` once.
+
+### Fixed
+
+- The SvelteKit hook type-checks on SvelteKit 2 as well as 3.
+- Kide's API routes no longer depend on the host app's `App.Locals` type.
+
 ## [0.45.0] - 2026-12-21
 
 ### Deprecated

@@ -148,7 +148,7 @@ const generateMainTable = (
   // cron tick, filtering on _status plus the due timestamp. Without these it is a
   // full table scan per collection, per tick.
   const indexes: string[] = [];
-  const idxPrefix = snakeCase(collection.slug);
+  const idxPrefix = tableName;
   if (collection.drafts) {
     indexes.push(`  publishIdx: index("${idxPrefix}_publish_idx").on(table._status, table._publishAt),`);
     indexes.push(`  unpublishIdx: index("${idxPrefix}_unpublish_idx").on(table._status, table._unpublishAt),`);
@@ -259,9 +259,9 @@ const generateSchemaFile = (config: CMSConfig): string => {
   hash: text("hash"),
   _createdAt: text("_created_at").notNull(),
 }, (table) => ({
-  storagePathIdx: index("assets_storage_path_idx").on(table.storagePath),
-  hashIdx: index("assets_hash_idx").on(table.hash),
-  folderIdx: index("assets_folder_idx").on(table.folder),
+  storagePathIdx: index("cms_assets_storage_path_idx").on(table.storagePath),
+  hashIdx: index("cms_assets_hash_idx").on(table.hash),
+  folderIdx: index("cms_assets_folder_idx").on(table.folder),
 }));`);
   parts.push("");
   parts.push(`export const cmsAssetFolders = sqliteTable("cms_asset_folders", {
@@ -279,7 +279,7 @@ const generateSchemaFile = (config: CMSConfig): string => {
   userEmail: text("user_email").notNull(),
   lockedAt: text("locked_at").notNull(),
 }, (table) => ({
-  docIdx: index("locks_doc_idx").on(table.collection, table.documentId),
+  docIdx: index("cms_locks_doc_idx").on(table.collection, table.documentId),
 }));`);
   parts.push("");
   // Retired in 0.31 (sessions and resets moved to Better Auth) but still emitted: dropping
@@ -314,7 +314,7 @@ const generateSchemaFile = (config: CMSConfig): string => {
   count: integer("count").notNull(),
   expiresAt: integer("expires_at").notNull(),
 }, (table) => ({
-  expiryIdx: index("rate_limits_expiry_idx").on(table.expiresAt),
+  expiryIdx: index("cms_rate_limits_expiry_idx").on(table.expiresAt),
 }));`);
   parts.push("");
   parts.push(`export const cmsAuditLog = sqliteTable("cms_audit_log", {
@@ -330,9 +330,9 @@ const generateSchemaFile = (config: CMSConfig): string => {
   ipAddress: text("ip_address"),
   userAgent: text("user_agent"),
 }, (table) => ({
-  timestampIdx: index("audit_timestamp_idx").on(table.timestamp),
-  actorIdx: index("audit_actor_idx").on(table.actorId),
-  resourceIdx: index("audit_resource_idx").on(table.resourceType, table.resourceCollection, table.resourceId),
+  timestampIdx: index("cms_audit_timestamp_idx").on(table.timestamp),
+  actorIdx: index("cms_audit_actor_idx").on(table.actorId),
+  resourceIdx: index("cms_audit_resource_idx").on(table.resourceType, table.resourceCollection, table.resourceId),
 }));`);
   parts.push("");
   parts.push(`export const cmsOutbox = sqliteTable("cms_outbox", {
@@ -348,8 +348,8 @@ const generateSchemaFile = (config: CMSConfig): string => {
   createdAt: integer("created_at").notNull(),
   updatedAt: integer("updated_at").notNull(),
 }, (table) => ({
-  dueIdx: index("outbox_due_idx").on(table.status, table.nextAttemptAt),
-  dedupeIdx: index("outbox_dedupe_idx").on(table.dedupeKey),
+  dueIdx: index("cms_outbox_due_idx").on(table.status, table.nextAttemptAt),
+  dedupeIdx: index("cms_outbox_dedupe_idx").on(table.dedupeKey),
 }));`);
   parts.push("");
   parts.push(`export const cmsCollaboration = sqliteTable("cms_collaboration", {
@@ -360,8 +360,8 @@ const generateSchemaFile = (config: CMSConfig): string => {
   updatedAt: text("updated_at").notNull(),
 }, (table) => ({
   pk: primaryKey({ columns: [table.collection, table.documentId] }),
-  editorIdx: index("collaboration_editor_idx").on(table.editor),
-  reviewStateIdx: index("collaboration_review_state_idx").on(table.reviewState),
+  editorIdx: index("cms_collaboration_editor_idx").on(table.editor),
+  reviewStateIdx: index("cms_collaboration_review_state_idx").on(table.reviewState),
 }));`);
   parts.push("");
   parts.push(`export const cmsComments = sqliteTable("cms_comments", {
@@ -376,7 +376,7 @@ const generateSchemaFile = (config: CMSConfig): string => {
   createdAt: text("created_at").notNull(),
   editedAt: text("edited_at"),
 }, (table) => ({
-  docIdx: index("comments_doc_idx").on(table.collection, table.documentId),
+  docIdx: index("cms_comments_doc_idx").on(table.collection, table.documentId),
 }));`);
   parts.push("");
 
@@ -388,7 +388,7 @@ const generateSchemaFile = (config: CMSConfig): string => {
     const indexed = spec.columns.filter((column) => column.index && !column.unique);
     const indexes = indexed.map(
       (column) =>
-        `  ${column.schemaKey}Idx: index("${spec.table.replace(/^cms_/, "")}_${column.column}_idx").on(table.${column.schemaKey}),`,
+        `  ${column.schemaKey}Idx: index("${spec.table}_${column.column}_idx").on(table.${column.schemaKey}),`,
     );
     const body = `{\n${columns.join("\n")}\n}`;
     parts.push(
