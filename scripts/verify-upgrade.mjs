@@ -1,27 +1,19 @@
 #!/usr/bin/env node
 // Verifies the UPGRADE path from the previous release to HEAD — the thing users
 // actually do, which a fresh assembly (verify:package, verify:starters) never
-// exercises. Two flows, both starting from a project scaffolded the way a user
-// got it at the previous v* tag:
+// exercises. A project is scaffolded the way a user got it at the previous v* tag
+// (thin template + @kidecms/core packed from that tag), then `pnpm add` HEAD's
+// tarball; it must check + build + boot, and the only files allowed to change are
+// package.json and pnpm-lock.yaml.
 //
-//   package  — thin template + @kidecms/core packed from the previous tag, then
-//              `pnpm add` HEAD's tarball; must check + build + boot, and the only
-//              files allowed to change are package.json and pnpm-lock.yaml.
-//   embedded — the tag's tree (barebone + each starter it shipped) stamped with
-//              .kide-version, upgraded with HEAD's `kide upgrade <HEAD>`; the
-//              careful-review.patch must be a dependency bump only (see
-//              assertCarefulPatch), the managed patch must apply, and the
-//              project must still check + build.
-//
-// Both flows compare committed trees: HEAD is `git archive HEAD`, not the
-// working tree, because `kide upgrade` diffs commits. Commit before running.
+// HEAD is `git archive HEAD`, not the working tree. Commit before running.
 //
 // The previous tag is the highest v* tag reachable from HEAD that does not
 // point at HEAD itself (so a release-tag push compares against the release
 // before it). CI needs the full history + tags (`fetch-depth: 0`).
 // Override with PREV_TAG=v0.x.y. Run: node scripts/verify-upgrade.mjs
 import { execFileSync, execSync, spawn } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -36,8 +28,6 @@ const fail = (msg) => {
 
 // Managed dirs are deleted from a package-mode scaffold — the tarball provides them.
 const MANAGED = ["admin", "client", "core", "internals", "middleware", "platform", "routes"];
-const CLI = path.join(root, "src/cms/internals/cli.mjs");
-const REPO_URL = "https://github.com/mhernesniemi/kide-cms";
 
 const headCommit = git(["rev-parse", "HEAD"]);
 const prevTag = process.env.PREV_TAG || discoverPreviousTag();
@@ -57,14 +47,7 @@ try {
 
   await verifyPackageMode(prevTree, prevTarball, headTarball);
 
-  const starters = listStarters(prevTree);
-  if (starters.length === 0) {
-    verifyEmbedded(prevTree, null);
-  } else {
-    for (const starter of starters) verifyEmbedded(prevTree, starter);
-  }
-
-  console.log(`\n[upgrade-verify] ✓ ${prevTag} → HEAD upgrades cleanly in package and embedded mode`);
+  console.log(`\n[upgrade-verify] ✓ ${prevTag} → HEAD upgrades cleanly`);
 } finally {
   rmSync(dir, { recursive: true, force: true });
 }
@@ -103,14 +86,6 @@ function pack(tree, dest) {
   return tarball;
 }
 
-function listStarters(tree) {
-  const startersDir = path.join(tree, "starters");
-  if (!existsSync(startersDir)) return [];
-  return readdirSync(startersDir, { withFileTypes: true })
-    .filter((entry) => entry.isDirectory() && existsSync(path.join(startersDir, entry.name, "starter.json")))
-    .map((entry) => entry.name);
-}
-
 function copyTemplate(tree, project) {
   cpSync(tree, project, { recursive: true });
   rmSync(path.join(project, "starters"), { recursive: true, force: true });
@@ -125,8 +100,7 @@ function writeJson(file, value) {
   writeFileSync(file, `${JSON.stringify(value, null, 2)}\n`);
 }
 
-// Snapshot the scaffold so the post-upgrade diff is exact. `kide upgrade` also
-// needs a clean git worktree to auto-apply the managed patch (git apply --3way).
+// Snapshot the scaffold so the post-upgrade diff is exact.
 function commitAll(project, message) {
   const g = (args) => git(["-c", "user.name=verify", "-c", "user.email=verify@example.com", ...args], project);
   if (!existsSync(path.join(project, ".git"))) g(["init", "--quiet", "--initial-branch=main"]);
@@ -213,121 +187,6 @@ async function verifyPackageMode(prevTree, prevTarball, headTarball) {
     );
   }
   log(`package mode: ✓ only ${changed.join(", ")} changed`);
-}
-
-// --- embedded mode --------------------------------------------------------
-
-function verifyEmbedded(prevTree, starter) {
-  const label = starter ? `starter "${starter}"` : "barebone template";
-  const project = path.join(dir, `embedded-${starter ?? "barebone"}`);
-  log(`embedded mode: scaffolding ${label} from ${prevTag} in ${project}`);
-  copyTemplate(prevTree, project);
-  if (starter) {
-    cpSync(path.join(prevTree, "starters", starter), project, { recursive: true });
-    rmSync(path.join(project, "starter.json"), { force: true });
-  }
-
-  // The provenance stamp create-kide-app writes for embedded scaffolds.
-  const coreVersion = readJson(path.join(prevTree, "src/cms/package.json")).version;
-  writeJson(path.join(project, ".kide-version"), {
-    template: REPO_URL,
-    kideVersion: coreVersion,
-    ref: prevTag,
-    commit: prevCommit,
-    target: "node",
-    mode: "embedded",
-    starter,
-    corePath: "src/cms",
-  });
-  commitAll(project, `scaffold ${label} from ${prevTag}`);
-
-  // HEAD's upgrade command, targeting HEAD's commit in this repo (the "upstream").
-  log(`embedded mode: running HEAD's kide upgrade ${headCommit.slice(0, 7)}`);
-  run(`node "${CLI}" upgrade ${headCommit} --repo "${root}" --agent none`, project);
-
-  const latest = readJson(path.join(project, ".kide/upgrade/latest.json"));
-  const packet = path.join(project, latest.packet);
-  const conflicts = readJson(path.join(packet, "conflicts.json"));
-  const managedPatch = readFileSync(path.join(packet, "managed-runtime.patch"), "utf8");
-  if (managedPatch.trim() && !conflicts.applied) {
-    fail(`embedded mode: managed patch did not apply cleanly: ${conflicts.applyError ?? "unknown error"}`);
-  }
-  if (conflicts.applied) {
-    const stamp = readJson(path.join(project, ".kide-version"));
-    if (stamp.ref !== headCommit) fail(`embedded mode: .kide-version ref is ${stamp.ref}, expected ${headCommit}`);
-  }
-  log(
-    `embedded mode: managed ${conflicts.changedFiles.managed.length} · careful ${conflicts.changedFiles.careful.length} · other ${conflicts.changedFiles.other.length} file(s)`,
-  );
-
-  const carefulPatch = readFileSync(path.join(packet, "careful-review.patch"), "utf8");
-  assertCarefulPatch(carefulPatch);
-  if (carefulPatch.trim()) {
-    // What a user does with a dependency-bump-only careful patch: take it.
-    git(["apply", "--3way", path.relative(project, path.join(packet, "careful-review.patch"))], project);
-  }
-  const otherOutsideCms = conflicts.changedFiles.other.filter((file) => file.startsWith("src/cms/"));
-  if (otherOutsideCms.length > 0) {
-    // Not managed, not careful — kide upgrade neither applies nor flags these.
-    log(`embedded mode: note — unclassified src/cms changes left untouched: ${otherOutsideCms.join(", ")}`);
-  }
-
-  run("pnpm install --prefer-offline --no-frozen-lockfile", project);
-  run("pnpm cms:generate", project);
-  run("pnpm cms:push", project);
-  run("pnpm check", project);
-  run("pnpm exec astro build", project);
-  log(`embedded mode: ✓ ${label} checks and builds after the upgrade`);
-}
-
-// The careful-review patch is the project-owned surface: it must be empty, or
-// at most the release's own version bump (root package.json `version` moves
-// with every tag) plus dependency range bumps and the lockfile that follows
-// them. Anything else — scripts, astro/tsconfig/drizzle config, cms.config,
-// collections, adapters, runtime.ts — is a change every user has to hand-merge
-// and fails the gate. Set KIDE_VERIFY_ALLOW_CAREFUL=1 for a release that
-// intentionally changes project-owned files (document it in the CHANGELOG).
-function assertCarefulPatch(patch) {
-  if (!patch.trim()) {
-    log("embedded mode: ✓ careful-review.patch is empty");
-    return;
-  }
-  const files = [...patch.matchAll(/^diff --git a\/(.+?) b\//gm)].map((m) => m[1]);
-  const problems = [];
-  for (const file of files) {
-    if (file === "pnpm-lock.yaml") continue;
-    if (file !== "package.json") {
-      problems.push(`${file}: project-owned file changed upstream`);
-      continue;
-    }
-    const section = patch.slice(patch.indexOf(`diff --git a/${file} b/`));
-    const end = section.indexOf("\ndiff --git ", 1);
-    const body = end === -1 ? section : section.slice(0, end);
-    const changedLines = body
-      .split("\n")
-      .filter((line) => /^[+-](?![+-]{2} )/.test(line))
-      .map((line) => line.slice(1).trim());
-    // `"version": "0.27.2",` / `"astro": "^7.3.2",` / `"packageManager": "pnpm@10.27.0",` /
-    // a pnpm override `"hono@<4.12.34": ">=4.12.34 <5.0.0",` — the value must be a version or
-    // range, so a changed script or config key is caught.
-    const comparator = String.raw`(?:\^|~|>=|<=|>|<|=)?\d+\.\d+\.\d+[\w.+-]*`;
-    const allowed = new RegExp(
-      String.raw`^"(version|[@a-z0-9][\w./@-]*(?:@[<>=~^\d.]+)?)":\s*"(${comparator}(?:\s+${comparator})*|pnpm@\d+\.\d+\.\d+)",?$`,
-    );
-    for (const line of changedLines) {
-      if (!allowed.test(line)) problems.push(`package.json: ${line}`);
-    }
-  }
-  if (problems.length === 0) {
-    log(`embedded mode: ✓ careful-review.patch is a dependency bump only (${files.join(", ")})`);
-    return;
-  }
-  const message = `embedded mode: careful-review.patch is not a dependency bump only — every ${prevTag} user must hand-merge:\n  ${problems.join("\n  ")}`;
-  if (process.env.KIDE_VERIFY_ALLOW_CAREFUL === "1") {
-    log(`WARNING ${message}`);
-    return;
-  }
-  fail(message);
 }
 
 // --- boot probe -----------------------------------------------------------

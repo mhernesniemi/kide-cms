@@ -17,8 +17,6 @@ const COMMANDS = {
   admin: "./create-admin.ts",
   reindex: "./reindex.ts",
   describe: "./describe.ts",
-  upgrade: "./upgrade.ts",
-  restore: "./restore.ts",
   eject: "./eject.ts",
   mcp: "./mcp.ts",
 };

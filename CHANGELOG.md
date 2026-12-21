@@ -7,6 +7,13 @@ changed, or against a newer tag to see what upstream has fixed since.
 Format: [Keep a Changelog](https://keepachangelog.com). Versions are git tags
 (`v<version>`) on this repo; `create-kide-app` scaffolds from the latest tag.
 
+## [Unreleased]
+
+### Removed
+
+- **Breaking:** `cms:upgrade` and `cms:restore`, deprecated in 0.45. Ejected projects merge upstream changes by diffing
+  release tags (`git diff v<from> v<to> -- src/cms`); `.kide-version` records the release they were ejected from.
+
 ## [0.45.0] - 2026-12-21
 
 ### Deprecated

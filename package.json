@@ -24,8 +24,6 @@
     "cms:reindex": "kide reindex",
     "cms:push": "pnpm cms:generate && kide push",
     "cms:describe": "kide describe",
-    "cms:upgrade": "kide upgrade",
-    "cms:restore": "kide restore",
     "cms:mcp": "kide mcp",
     "db:generate": "pnpm cms:generate && drizzle-kit generate",
     "db:studio": "drizzle-kit studio",

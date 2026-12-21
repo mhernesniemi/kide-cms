@@ -62,8 +62,6 @@ pnpm format           # prettier --write .
 pnpm cms:generate     # regenerate src/cms/.generated/ from cms.config.ts
 pnpm cms:admin        # create an admin user from CLI
 pnpm cms:describe     # write .kide/model.json + MODEL.md (the migration model manifest)
-pnpm cms:upgrade      # deprecated (removed in 0.46): embedded/ejected client projects' release-tag upgrade packet
-pnpm cms:restore      # deprecated (removed in 0.46): restore files from the latest upgrade backup
 pnpm verify:pack      # assert the @kidecms/core publish manifest ships only managed files
 pnpm verify:package   # assemble a package-mode project from HEAD, build+boot it, test eject
 node scripts/verify-postgres.mjs   # package-mode Postgres project (adapters/postgres) on a real server: push, migrate, build, boot, requests
@@ -79,7 +77,7 @@ All `cms:*` scripts run through the `kide` bin (`src/cms/internals/cli.mjs`), wh
 
 > **Migrating content in?** Read `AGENTS.md` (repo root) and run the `/migrate` skill. The short version: `pnpm cms:describe` → read `MODEL.md` → write an importer that matches the value shapes → `createCmsContext().load(items, { dryRun: true })` to validate → import → verify.
 
-> **Upgrading a scaffolded client project?** Package mode: `pnpm add @kidecms/core@latest`, then check the CHANGELOG for schema changes (`pnpm cms:push`) and the rare project-owned-file change — there is no packet flow and no `.kide-version`. Ejected projects own their runtime source: merge upstream changes by diffing release tags (`git diff v<from> v<to> -- src/cms`, `.kide-version` records the ejected release). `cms:upgrade`/`cms:restore` still work in 0.45 but are deprecated and go in 0.46.
+> **Upgrading a scaffolded client project?** Package mode: `pnpm add @kidecms/core@latest`, then check the CHANGELOG for schema changes (`pnpm cms:push`) and the rare project-owned-file change — there is no packet flow and no `.kide-version`. Ejected projects own their runtime source: merge upstream changes by diffing release tags (`git diff v<from> v<to> -- src/cms`, `.kide-version` records the ejected release).
 
 ## Deployment
 
@@ -135,12 +133,12 @@ If the change touches `src/cms/platform/`, `src/cms/middleware/`, or the request
 The two modes share one source, so source drift is impossible by construction. What CAN rot is the **boundary** between Kide-owned runtime dirs and project-owned files — package mode depends on it. When changing anything here:
 
 - **Never introduce package-only or embedded-only CMS behavior.** If code needs to know which mode it's running in, the design is wrong — fix the boundary instead.
-- **Treat project-owned files as public API.** Changes to `cms.config.ts`'s shape, `runtime.ts` wiring, adapter signatures, `fields/` conventions, or root configs land in every package-mode user's `careful-review.patch` — that's a breaking change even when everything compiles. Prefer designs that keep the change inside the package. Quality metric: outside major versions, package users should upgrade with **only a dependency bump** (empty careful-review.patch) almost always.
-- **Keep the boundary small and stable.** New user extension points need a strong reason. Adding/moving a managed dir means updating every copy of the boundary: the classification in `internals/upgrade.ts`, the `files` whitelist in `src/cms/package.json`, `MANAGED_DIRS` in `internals/eject.ts`, `scripts/verify-package-mode.mjs`, `scripts/verify-pack.mjs`, and `create-kide-app/index.js` (separate repo). Grep for `MANAGED` to find them all.
+- **Treat project-owned files as public API.** Changes to `cms.config.ts`'s shape, `runtime.ts` wiring, adapter signatures, `fields/` conventions, or root configs reach a project only by hand (a dependency bump can't deliver them) — that's a breaking change even when everything compiles. Prefer designs that keep the change inside the package. Quality metric: outside major versions, package users should upgrade with **only a dependency bump** almost always.
+- **Keep the boundary small and stable.** New user extension points need a strong reason. Adding/moving a managed dir means updating every copy of the boundary: the `files` whitelist in `src/cms/package.json`, `MANAGED_DIRS` in `internals/eject.ts`, `scripts/verify-package-mode.mjs`, `scripts/verify-pack.mjs`, and `create-kide-app/index.js` (separate repo). Grep for `MANAGED` to find them all.
 - **One coordinated release.** The git tag, root `package.json` version, and `src/cms/package.json` version move together; the npm artifact and the template tag are the same source at the same commit (the release workflow enforces the version match).
 - **Test the full matrix before release**: embedded (`check`, `test`, `test:workers`, and `test` on Postgres) × package (`verify:pack`, `verify:package`) × Postgres (`scripts/verify-postgres.mjs`) × Cloudflare (`verify:cloudflare`). The release workflow runs all of it — never bypass with a manual publish.
 - **Eject stays boring, explicit, and one-way.** No clever flags, no partial ejects, no undo.
-- **Embedded is an escape hatch, not a distribution.** Projects are scaffolded in package mode; `kide eject` hands over the source one-way, and ejected projects merge upstream changes themselves. The upgrade-packet flow (`upgrade.ts`, `restore.ts`) is deprecated in 0.45 and removed in 0.46 — don't extend it.
+- **Embedded is an escape hatch, not a distribution.** Projects are scaffolded in package mode; `kide eject` hands over the source one-way, and ejected projects merge upstream changes themselves. There is no upgrade tooling for ejected projects; don't add any.
 
 ## Rules
 

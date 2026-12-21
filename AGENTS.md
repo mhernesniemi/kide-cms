@@ -2,7 +2,7 @@
 
 Kide is a code-first CMS that runs inside your Astro or SvelteKit app (collections in `src/cms/collections/`, local SQLite in dev). If you're an agent **importing content from another CMS** (WordPress, Payload, Contentful, …), read this first — it removes the guesswork that makes migrations fail on the first try. **Building app features on top of Kide** (member areas, synced data, background jobs)? Read [Building an app on Kide](#building-an-app-on-kide) first.
 
-> **Upgrading the vendored Kide core instead?** (Embedded/ejected projects only — package mode upgrades with `pnpm add @kidecms/core@latest`.) Run `pnpm cms:upgrade <target-tag>` first, then read `.kide/upgrade/<from>-to-<to>/agent-instructions.md`. The packet is agent-agnostic: use it with Codex, Claude, Cursor, or manually. Preserve project-specific collections, adapters, migrations, public pages, and custom components unless the packet shows an upstream change that clearly belongs in this client. To abandon an upgrade attempt, run `pnpm cms:restore` or preview with `pnpm cms:restore --dry-run`.
+> **Upgrading Kide?** `pnpm add @kidecms/core@latest`, then check the CHANGELOG for schema changes (`pnpm cms:push`) and the rare change to project-owned files. An ejected project (runtime source in `src/cms/core`) merges upstream changes itself: diff the release tags (`git diff v<from> v<to> -- src/cms` in the template repo; `.kide-version` records the ejected release) and keep the project's own collections, adapters, migrations and pages.
 
 ## The contract: don't reverse-engineer the codebase
 
