@@ -5,6 +5,7 @@ import { nanoid } from "nanoid";
 import { getDb } from "virtual:kide/db";
 import { auditRequestMeta, hitRateLimit, hashPassword, logAudit } from "virtual:kide/runtime";
 import { getAdminAuth, MIN_PASSWORD_LENGTH, setCredentialPassword } from "../../../core";
+import { isPostgres } from "../../../core/dialect";
 import { authResponse, redirectWithCookies } from "./_better-auth";
 
 export const prerender = false;
@@ -74,11 +75,20 @@ export const POST: CmsRoute = async ({ request, clientAddress }) => {
   // Atomic winner election that leaves no orphan state: a single conditional insert creates
   // the first admin only if none exists yet. Self-recovering — if anything fails there's no
   // marker to strand setup, and a retry just runs the same guarded insert.
-  await db.run(sql`
+  const insertFirstAdmin = sql`
     INSERT INTO cms_users (_id, name, email, role, _auth_email_verified, _created_at, _updated_at)
-    SELECT ${id}, ${name}, ${email}, 'admin', 1, ${now}, ${now}
+    SELECT ${id}, ${name}, ${email}, 'admin', ${isPostgres() ? sql`true` : sql`1`}, ${now}, ${now}
     WHERE NOT EXISTS (SELECT 1 FROM cms_users WHERE role = 'admin')
-  `);
+  `;
+  if (isPostgres()) {
+    // SQLite serializes writers; Postgres needs the lock for the NOT EXISTS to see a concurrent winner.
+    await db.transaction(async (tx: any) => {
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext('kide:first-admin'))`);
+      await tx.execute(insertFirstAdmin);
+    });
+  } else {
+    await db.run(insertFirstAdmin);
+  }
 
   // Confirm we won the race (our row exists). If not, another concurrent setup created the
   // first admin — send this request to login.

@@ -3,16 +3,13 @@
  * in-memory SQLite DB: legacy migration, sessions, the users collection's password
  * paths, password reset, TOTP, `mfa.require`, and SSO against a mock OIDC provider.
  */
-import Database from "better-sqlite3";
 import { eq } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/better-sqlite3";
-import { pushSQLiteSchema } from "drizzle-kit/api";
 import { createOTP } from "@better-auth/utils/otp";
 import { symmetricDecrypt } from "better-auth/crypto";
 import { OAuth2Server } from "oauth2-mock-server";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
-import * as generatedSchema from "./fixtures/project/src/cms/.generated/schema";
+import { generatedSchema, openTestDatabase, type TestDatabase } from "./test-database";
 import fixtureConfig from "./fixtures/config";
 import { createCms } from "../api";
 import { hashPassword } from "../auth";
@@ -34,8 +31,8 @@ const ORIGIN = "http://localhost:4321";
 const DEV_SECRET = "kide-development-secret-do-not-use-in-production";
 const schema = generatedSchema as Record<string, any>;
 
-let sqlite: InstanceType<typeof Database>;
-let db: ReturnType<typeof drizzle>;
+let sqlite: TestDatabase;
+let db: any;
 let cms: Record<string, any>;
 const sentResets: Array<{ to: string; url: string }> = [];
 
@@ -65,11 +62,8 @@ const createUser = (email: string, password?: string, role = "editor") =>
   cms.users.create({ name: email.split("@")[0], email, role, ...(password ? { password } : {}) }, { _system: true });
 
 beforeAll(async () => {
-  sqlite = new Database(":memory:");
-  sqlite.pragma("foreign_keys = ON");
-  db = drizzle(sqlite);
-  const { statementsToExecute } = await pushSQLiteSchema({ ...generatedSchema }, db as never);
-  for (const statement of statementsToExecute) sqlite.exec(statement);
+  sqlite = await openTestDatabase({ foreignKeys: true });
+  db = sqlite.db;
   initSchema(generatedSchema as never);
   configureCmsRuntime({
     getDb: async () => db,
@@ -86,34 +80,33 @@ beforeAll(async () => {
   cms = createCms(fixtureConfig) as Record<string, any>;
 });
 
-afterAll(() => {
+afterAll(async () => {
   resetAuthEngine();
   resetCmsRuntime();
   resetSchema();
-  sqlite.close();
+  await sqlite.close();
 });
 
 describe("legacy migration", () => {
   it("moves users.password into a credential account, lowercases email and marks it verified", async () => {
     const now = new Date().toISOString();
-    sqlite
-      .prepare(
-        "insert into cms_users (_id, name, email, role, password, _created_at, _updated_at) values (?, ?, ?, ?, ?, ?, ?)",
-      )
-      .run("legacy-1", "Legacy", "Legacy.Admin@Client.fi", "admin", await hashPassword("old-password-1"), now, now);
+    await sqlite.query(
+      "insert into cms_users (_id, name, email, role, password, _created_at, _updated_at) values (?, ?, ?, ?, ?, ?, ?)",
+      ["legacy-1", "Legacy", "Legacy.Admin@Client.fi", "admin", await hashPassword("old-password-1"), now, now],
+    );
 
     resetAuthEngine();
     registerAuthConfig(fixtureConfig);
     const response = await signIn("legacy.admin@client.fi", "old-password-1");
     expect(response.status).toBe(200);
 
-    const row = sqlite.prepare("select * from cms_users where _id = 'legacy-1'").get() as Record<string, unknown>;
+    const row = (await sqlite.query("select * from cms_users where _id = 'legacy-1'"))[0] as Record<string, unknown>;
     expect(row.email).toBe("legacy.admin@client.fi");
     expect(row.password).toBeNull();
-    expect(row._auth_email_verified).toBe(1);
-    const account = sqlite
-      .prepare("select provider_id, password from cms_auth_accounts where user_id = 'legacy-1'")
-      .get() as Record<string, string>;
+    expect(Boolean(row._auth_email_verified)).toBe(true);
+    const account = (
+      await sqlite.query("select provider_id, password from cms_auth_accounts where user_id = 'legacy-1'")
+    )[0] as Record<string, string>;
     expect(account.provider_id).toBe("credential");
     expect(account.password).toMatch(/^pbkdf2:/);
   });
@@ -124,15 +117,18 @@ describe("password sign-in and sessions", () => {
 
   it("stores collection API passwords as credentials, not on the users row", async () => {
     const user = await createUser("Editor.One@Example.com", "editor-pass-1");
-    const row = sqlite.prepare("select email, password from cms_users where _id = ?").get(user._id) as Record<
+    const row = (await sqlite.query("select email, password from cms_users where _id = ?", [user._id]))[0] as Record<
       string,
       unknown
     >;
     expect(row).toEqual({ email: "editor.one@example.com", password: null });
     expect(
-      sqlite
-        .prepare("select count(*) n from cms_auth_accounts where user_id = ? and provider_id = 'credential'")
-        .get(user._id),
+      (
+        await sqlite.query(
+          "select count(*) n from cms_auth_accounts where user_id = ? and provider_id = 'credential'",
+          [user._id],
+        )
+      )[0],
     ).toEqual({ n: 1 });
   });
 
@@ -163,7 +159,7 @@ describe("password sign-in and sessions", () => {
       }),
     );
     expect(response.ok).toBe(false);
-    expect(sqlite.prepare("select 1 from cms_users where email = 'intruder@example.com'").get()).toBeUndefined();
+    expect((await sqlite.query("select 1 from cms_users where email = 'intruder@example.com'"))[0]).toBeUndefined();
   });
 
   it("revokes sessions when a password is changed through the collection API", async () => {
@@ -181,7 +177,9 @@ describe("password sign-in and sessions", () => {
     await signIn("leaving@example.com", "leaving-pass-1");
     await cms.users.delete(user._id, { _system: true });
     for (const table of ["cms_auth_accounts", "cms_auth_sessions"]) {
-      expect(sqlite.prepare(`select count(*) n from ${table} where user_id = ?`).get(user._id)).toEqual({ n: 0 });
+      expect((await sqlite.query(`select count(*) n from ${table} where user_id = ?`, [user._id]))[0]).toEqual({
+        n: 0,
+      });
     }
   });
 });
@@ -201,7 +199,7 @@ describe("password reset", () => {
     expect(resetUrl.pathname).toBe("/admin/reset-password");
     const token = resetUrl.searchParams.get("token")!;
 
-    const identifiers = sqlite.prepare("select identifier from cms_auth_verifications").all() as Array<{
+    const identifiers = (await sqlite.query("select identifier from cms_auth_verifications")) as Array<{
       identifier: string;
     }>;
     expect(identifiers.length).toBeGreaterThan(0);
@@ -242,7 +240,7 @@ describe("password reset delivery", () => {
 
 describe("two-factor authentication", () => {
   const currentCode = async (userId: string) => {
-    const row = sqlite.prepare("select secret from cms_auth_two_factors where user_id = ?").get(userId) as {
+    const row = (await sqlite.query("select secret from cms_auth_two_factors where user_id = ?", [userId]))[0] as {
       secret: string;
     };
     const secret = await symmetricDecrypt({ key: DEV_SECRET, data: row.secret });
@@ -263,10 +261,12 @@ describe("two-factor authentication", () => {
     expect(enabled.backupCodes.length).toBe(10);
 
     await auth.api.verifyTOTP({ body: { code: await currentCode(user._id) }, headers: new Headers({ cookie }) });
-    expect(
-      (sqlite.prepare("select _auth_two_factor_enabled e from cms_users where _id = ?").get(user._id) as { e: number })
-        .e,
-    ).toBe(1);
+    const [twoFactor] = await sqlite.query<{ e: number | boolean }>(
+      "select _auth_two_factor_enabled e from cms_users where _id = ?",
+      [user._id],
+    );
+    // SQLite stores booleans as 0/1, Postgres as true/false.
+    expect(Boolean(twoFactor.e)).toBe(true);
 
     const challenged = await signIn("careful@example.com", "careful-pass-1");
     expect((await challenged.json()).twoFactorRedirect).toBe(true);
@@ -375,7 +375,7 @@ describe("single sign-on", () => {
     const { response, session } = await ssoSignIn("corp", { sub: "corp-sub-2", email: "stranger@corp.example" });
     expect(session).toBeNull();
     expect(response.headers.get("location")).toContain("/admin/login?error=NOT_INVITED");
-    expect(sqlite.prepare("select 1 from cms_users where email = 'stranger@corp.example'").get()).toBeUndefined();
+    expect((await sqlite.query("select 1 from cms_users where email = 'stranger@corp.example'"))[0]).toBeUndefined();
   });
 
   it("won't link an unverified email outside the provider's domains", async () => {
@@ -422,11 +422,10 @@ describe("single sign-on", () => {
 
   describe("offboarding", () => {
     const makeStale = (email: string) =>
-      sqlite
-        .prepare(
-          "update cms_auth_accounts set updated_at = ? where provider_id like 'corp%' and user_id = (select _id from cms_users where email = ?)",
-        )
-        .run(new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString(), email);
+      sqlite.query(
+        "update cms_auth_accounts set updated_at = ? where provider_id like 'corp%' and user_id = (select _id from cms_users where email = ?)",
+        [new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString(), email],
+      );
 
     const answerRefreshWith = (statusCode: number, body: Record<string, unknown>) =>
       idp.service.once("beforeResponse", (response: { statusCode: number; body: unknown }) => {
@@ -442,7 +441,9 @@ describe("single sign-on", () => {
 
     it("stores the provider's refresh token encrypted", async () => {
       await signedInCorpUser("keeper@corp.example", "keeper");
-      const row = sqlite.prepare("select refresh_token from cms_auth_accounts where account_id = 'keeper'").get() as {
+      const row = (
+        await sqlite.query("select refresh_token from cms_auth_accounts where account_id = 'keeper'")
+      )[0] as {
         refresh_token: string;
       };
       expect(row.refresh_token).toBeTruthy();
@@ -453,7 +454,7 @@ describe("single sign-on", () => {
       const request = await signedInCorpUser("active@corp.example", "active");
       makeStale("active@corp.example");
       expect((await resolveAdminSession(request))?.user.email).toBe("active@corp.example");
-      const row = sqlite.prepare("select updated_at from cms_auth_accounts where account_id = 'active'").get() as {
+      const row = (await sqlite.query("select updated_at from cms_auth_accounts where account_id = 'active'"))[0] as {
         updated_at: string;
       };
       expect(Date.now() - Date.parse(row.updated_at)).toBeLessThan(60_000);
@@ -467,11 +468,11 @@ describe("single sign-on", () => {
       expect(await resolveAdminSession(request)).toBeNull();
       expect(getSsoDenial(request)).toEqual({ kind: "revoked" });
       const userId = (
-        sqlite.prepare("select _id from cms_users where email = 'leaver@corp.example'").get() as {
+        (await sqlite.query("select _id from cms_users where email = 'leaver@corp.example'"))[0] as {
           _id: string;
         }
       )._id;
-      expect(sqlite.prepare("select count(*) n from cms_auth_sessions where user_id = ?").get(userId)).toEqual({
+      expect((await sqlite.query("select count(*) n from cms_auth_sessions where user_id = ?", [userId]))[0]).toEqual({
         n: 0,
       });
       // A fresh request with the same cookie stays out.
@@ -484,7 +485,7 @@ describe("single sign-on", () => {
       answerRefreshWith(503, { error: "temporarily_unavailable" });
 
       expect((await resolveAdminSession(request))?.user.email).toBe("patient@corp.example");
-      const row = sqlite.prepare("select updated_at from cms_auth_accounts where account_id = 'patient'").get() as {
+      const row = (await sqlite.query("select updated_at from cms_auth_accounts where account_id = 'patient'"))[0] as {
         updated_at: string;
       };
       // Pushed to "check again in ~5 minutes", not marked as verified.
@@ -495,7 +496,7 @@ describe("single sign-on", () => {
 
     it("sends users without a refresh token back through the provider", async () => {
       const request = await signedInCorpUser("tokenless@corp.example", "tokenless");
-      sqlite.prepare("update cms_auth_accounts set refresh_token = null where account_id = 'tokenless'").run();
+      await sqlite.query("update cms_auth_accounts set refresh_token = null where account_id = 'tokenless'");
       makeStale("tokenless@corp.example");
       expect(await resolveAdminSession(request)).toBeNull();
       expect(getSsoDenial(request)).toEqual({ kind: "reauth", providerId: "corp" });

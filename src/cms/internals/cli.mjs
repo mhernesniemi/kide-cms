@@ -7,6 +7,8 @@
  */
 import { register } from "tsx/esm/api";
 
+import { loadDatabaseEnv } from "./project-env.mjs";
+
 const COMMANDS = {
   generate: "./generator.ts",
   push: "./push.ts",
@@ -31,5 +33,6 @@ if (!(command in COMMANDS)) {
 // Scripts parse their own flags from process.argv.slice(2).
 process.argv = [process.argv[0], process.argv[1], ...rest];
 
+loadDatabaseEnv();
 register();
 await import(new URL(COMMANDS[command], import.meta.url).href);

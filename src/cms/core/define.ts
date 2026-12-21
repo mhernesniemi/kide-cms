@@ -497,7 +497,18 @@ export const isApprover = (config: CMSConfig, role: string | null | undefined): 
   return !!role && roles.includes(role);
 };
 
+export type DatabaseDialect = "sqlite" | "postgres";
+
+export type DatabaseConfig = {
+  /**
+   * SQL dialect the schema is generated for. `sqlite` (default) covers local SQLite and
+   * Cloudflare D1; `postgres` needs the Node Postgres adapter in `src/cms/adapters/db.ts`.
+   */
+  dialect?: DatabaseDialect;
+};
+
 export type CMSConfig = {
+  database?: DatabaseConfig;
   locales?: LocaleConfig;
   admin?: AdminConfig;
   images?: ImagesConfig;

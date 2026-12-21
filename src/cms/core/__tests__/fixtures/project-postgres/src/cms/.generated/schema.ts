@@ -1,0 +1,356 @@
+// auto-generated — do not edit
+import { pgTable, text, bigint, boolean, doublePrecision, unique, index, primaryKey } from "drizzle-orm/pg-core";
+
+export const cmsUsers = pgTable("cms_users", {
+  _id: text("_id").primaryKey(),
+  name: text("name").notNull(),
+  email: text("email").notNull().unique(),
+  role: text("role").default("editor"),
+  password: text("password"),
+  _authEmailVerified: boolean("_auth_email_verified").default(false),
+  _authImage: text("_auth_image"),
+  _authTwoFactorEnabled: boolean("_auth_two_factor_enabled").default(false),
+  _createdAt: text("_created_at").notNull(),
+  _updatedAt: text("_updated_at").notNull(),
+}, (table) => ({
+  updatedIdx: index("users_updated_idx").on(table._updatedAt),
+}));
+
+export const cmsAuthors = pgTable("cms_authors", {
+  _id: text("_id").primaryKey(),
+  name: text("name").notNull(),
+  description: text("description"),
+  slug: text("slug").unique(),
+  title: text("title"),
+  avatar: text("avatar"),
+  _sourceLocale: text("_source_locale").notNull().default("en"),
+  _createdAt: text("_created_at").notNull(),
+  _updatedAt: text("_updated_at").notNull(),
+}, (table) => ({
+  updatedIdx: index("authors_updated_idx").on(table._updatedAt),
+}));
+
+export const cmsAuthorsTranslations = pgTable("cms_authors_translations", {
+  _id: text("_id").primaryKey(),
+  _entityId: text("_entity_id").notNull().references(() => cmsAuthors._id, { onDelete: "cascade" }),
+  _languageCode: text("_language_code").notNull(),
+  _updatedAt: text("_updated_at"),
+  _sourceHash: text("_source_hash"),
+  description: text("description"),
+}, (table) => ({
+  uniqueLocale: unique().on(table._entityId, table._languageCode),
+}));
+
+export const cmsPosts = pgTable("cms_posts", {
+  _id: text("_id").primaryKey(),
+  title: text("title").notNull(),
+  slug: text("slug").unique(),
+  excerpt: text("excerpt"),
+  image: text("image"),
+  body: text("body"),
+  category: text("category"),
+  author: text("author"),
+  seoDescription: text("seo_description"),
+  listed: boolean("listed").default(false),
+  readingTime: doublePrecision("reading_time"),
+  _sourceLocale: text("_source_locale").notNull().default("en"),
+  _status: text("_status").notNull().default("draft"),
+  _publishedAt: text("_published_at"),
+  _publishAt: text("_publish_at"),
+  _unpublishAt: text("_unpublish_at"),
+  _published: text("_published"),
+  _createdAt: text("_created_at").notNull(),
+  _updatedAt: text("_updated_at").notNull(),
+}, (table) => ({
+  publishIdx: index("posts_publish_idx").on(table._status, table._publishAt),
+  unpublishIdx: index("posts_unpublish_idx").on(table._status, table._unpublishAt),
+  pendingIdx: index("posts_pending_idx").on(table._published),
+  updatedIdx: index("posts_updated_idx").on(table._updatedAt),
+}));
+
+export const cmsPostsTranslations = pgTable("cms_posts_translations", {
+  _id: text("_id").primaryKey(),
+  _entityId: text("_entity_id").notNull().references(() => cmsPosts._id, { onDelete: "cascade" }),
+  _languageCode: text("_language_code").notNull(),
+  _status: text("_status").notNull().default("published"),
+  _published: text("_published"),
+  _updatedAt: text("_updated_at"),
+  _sourceHash: text("_source_hash"),
+  title: text("title"),
+  slug: text("slug"),
+  excerpt: text("excerpt"),
+  body: text("body"),
+  seoDescription: text("seo_description"),
+  listed: boolean("listed"),
+}, (table) => ({
+  uniqueLocale: unique().on(table._entityId, table._languageCode),
+}));
+
+export const cmsPostsVersions = pgTable("cms_posts_versions", {
+  _id: text("_id").primaryKey(),
+  _docId: text("_doc_id").notNull().references(() => cmsPosts._id, { onDelete: "cascade" }),
+  _version: bigint("_version", { mode: "number" }).notNull(),
+  _snapshot: text("_snapshot").notNull(),
+  _createdAt: text("_created_at").notNull(),
+});
+
+export const cmsPages = pgTable("cms_pages", {
+  _id: text("_id").primaryKey(),
+  title: text("title").notNull(),
+  slug: text("slug").unique(),
+  summary: text("summary"),
+  image: text("image"),
+  relatedPosts: text("related_posts"),
+  seoDescription: text("seo_description"),
+  blocks: text("blocks"),
+  _sourceLocale: text("_source_locale").notNull().default("en"),
+  _status: text("_status").notNull().default("draft"),
+  _publishedAt: text("_published_at"),
+  _publishAt: text("_publish_at"),
+  _unpublishAt: text("_unpublish_at"),
+  _published: text("_published"),
+  _createdAt: text("_created_at").notNull(),
+  _updatedAt: text("_updated_at").notNull(),
+}, (table) => ({
+  publishIdx: index("pages_publish_idx").on(table._status, table._publishAt),
+  unpublishIdx: index("pages_unpublish_idx").on(table._status, table._unpublishAt),
+  pendingIdx: index("pages_pending_idx").on(table._published),
+  updatedIdx: index("pages_updated_idx").on(table._updatedAt),
+}));
+
+export const cmsPagesTranslations = pgTable("cms_pages_translations", {
+  _id: text("_id").primaryKey(),
+  _entityId: text("_entity_id").notNull().references(() => cmsPages._id, { onDelete: "cascade" }),
+  _languageCode: text("_language_code").notNull(),
+  _status: text("_status").notNull().default("published"),
+  _published: text("_published"),
+  _updatedAt: text("_updated_at"),
+  _sourceHash: text("_source_hash"),
+  title: text("title"),
+  slug: text("slug"),
+  summary: text("summary"),
+  seoDescription: text("seo_description"),
+  blocks: text("blocks"),
+}, (table) => ({
+  uniqueLocale: unique().on(table._entityId, table._languageCode),
+}));
+
+export const cmsPagesVersions = pgTable("cms_pages_versions", {
+  _id: text("_id").primaryKey(),
+  _docId: text("_doc_id").notNull().references(() => cmsPages._id, { onDelete: "cascade" }),
+  _version: bigint("_version", { mode: "number" }).notNull(),
+  _snapshot: text("_snapshot").notNull(),
+  _createdAt: text("_created_at").notNull(),
+});
+
+export const cmsAssets = pgTable("cms_assets", {
+  _id: text("_id").primaryKey(),
+  filename: text("filename").notNull(),
+  mimeType: text("mime_type").notNull(),
+  size: bigint("size", { mode: "number" }).notNull(),
+  width: bigint("width", { mode: "number" }),
+  height: bigint("height", { mode: "number" }),
+  focalX: doublePrecision("focal_x"),
+  focalY: doublePrecision("focal_y"),
+  alt: text("alt"),
+  folder: text("folder"),
+  storagePath: text("storage_path").notNull(),
+  hash: text("hash"),
+  _createdAt: text("_created_at").notNull(),
+}, (table) => ({
+  storagePathIdx: index("assets_storage_path_idx").on(table.storagePath),
+  hashIdx: index("assets_hash_idx").on(table.hash),
+  folderIdx: index("assets_folder_idx").on(table.folder),
+}));
+
+export const cmsAssetFolders = pgTable("cms_asset_folders", {
+  _id: text("_id").primaryKey(),
+  name: text("name").notNull(),
+  parent: text("parent"),
+  _createdAt: text("_created_at").notNull(),
+});
+
+export const cmsLocks = pgTable("cms_locks", {
+  _id: text("_id").primaryKey(),
+  collection: text("collection").notNull(),
+  documentId: text("document_id").notNull(),
+  userId: text("user_id").notNull(),
+  userEmail: text("user_email").notNull(),
+  lockedAt: text("locked_at").notNull(),
+}, (table) => ({
+  docIdx: index("locks_doc_idx").on(table.collection, table.documentId),
+}));
+
+export const cmsSessions = pgTable("cms_sessions", {
+  _id: text("_id").primaryKey(),
+  userId: text("user_id").notNull(),
+  expiresAt: text("expires_at").notNull(),
+});
+
+export const cmsPasswordResets = pgTable("cms_password_resets", {
+  _id: text("_id").primaryKey(),
+  userId: text("user_id").notNull(),
+  token: text("token").notNull().unique(),
+  expiresAt: text("expires_at").notNull(),
+  usedAt: text("used_at"),
+});
+
+export const cmsInvites = pgTable("cms_invites", {
+  _id: text("_id").primaryKey(),
+  userId: text("user_id").notNull(),
+  token: text("token").notNull().unique(),
+  expiresAt: text("expires_at").notNull(),
+  usedAt: text("used_at"),
+});
+
+export const cmsRateLimits = pgTable("cms_rate_limits", {
+  _id: text("_id").primaryKey(),
+  windowStart: bigint("window_start", { mode: "number" }).notNull(),
+  count: bigint("count", { mode: "number" }).notNull(),
+  expiresAt: bigint("expires_at", { mode: "number" }).notNull(),
+}, (table) => ({
+  expiryIdx: index("rate_limits_expiry_idx").on(table.expiresAt),
+}));
+
+export const cmsAuditLog = pgTable("cms_audit_log", {
+  _id: text("_id").primaryKey(),
+  timestamp: bigint("timestamp", { mode: "number" }).notNull(),
+  actorId: text("actor_id"),
+  actorEmail: text("actor_email"),
+  actorRole: text("actor_role"),
+  action: text("action").notNull(),
+  resourceType: text("resource_type").notNull(),
+  resourceCollection: text("resource_collection"),
+  resourceId: text("resource_id"),
+  ipAddress: text("ip_address"),
+  userAgent: text("user_agent"),
+}, (table) => ({
+  timestampIdx: index("audit_timestamp_idx").on(table.timestamp),
+  actorIdx: index("audit_actor_idx").on(table.actorId),
+  resourceIdx: index("audit_resource_idx").on(table.resourceType, table.resourceCollection, table.resourceId),
+}));
+
+export const cmsOutbox = pgTable("cms_outbox", {
+  _id: text("_id").primaryKey(),
+  type: text("type").notNull(),
+  payload: text("payload"),
+  status: text("status").notNull().default("pending"),
+  attempts: bigint("attempts", { mode: "number" }).notNull().default(0),
+  maxAttempts: bigint("max_attempts", { mode: "number" }).notNull().default(5),
+  nextAttemptAt: bigint("next_attempt_at", { mode: "number" }).notNull(),
+  dedupeKey: text("dedupe_key"),
+  lastError: text("last_error"),
+  createdAt: bigint("created_at", { mode: "number" }).notNull(),
+  updatedAt: bigint("updated_at", { mode: "number" }).notNull(),
+}, (table) => ({
+  dueIdx: index("outbox_due_idx").on(table.status, table.nextAttemptAt),
+  dedupeIdx: index("outbox_dedupe_idx").on(table.dedupeKey),
+}));
+
+export const cmsCollaboration = pgTable("cms_collaboration", {
+  collection: text("collection").notNull(),
+  documentId: text("document_id").notNull(),
+  reviewState: text("review_state").notNull(),
+  editor: text("editor"),
+  updatedAt: text("updated_at").notNull(),
+}, (table) => ({
+  pk: primaryKey({ columns: [table.collection, table.documentId] }),
+  editorIdx: index("collaboration_editor_idx").on(table.editor),
+  reviewStateIdx: index("collaboration_review_state_idx").on(table.reviewState),
+}));
+
+export const cmsComments = pgTable("cms_comments", {
+  _id: text("_id").primaryKey(),
+  collection: text("collection").notNull(),
+  documentId: text("document_id").notNull(),
+  field: text("field"),
+  body: text("body").notNull(),
+  authorId: text("author_id"),
+  authorEmail: text("author_email"),
+  resolved: boolean("resolved").notNull().default(false),
+  createdAt: text("created_at").notNull(),
+  editedAt: text("edited_at"),
+}, (table) => ({
+  docIdx: index("comments_doc_idx").on(table.collection, table.documentId),
+}));
+
+export const cmsAuthSessions = pgTable("cms_auth_sessions", {
+  id: text("id").primaryKey(),
+  expiresAt: text("expires_at").notNull(),
+  token: text("token").notNull().unique(),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+  ipAddress: text("ip_address"),
+  userAgent: text("user_agent"),
+  userId: text("user_id").notNull(),
+}, (table) => ({
+  userIdIdx: index("auth_sessions_user_id_idx").on(table.userId),
+}));
+
+export const cmsAuthAccounts = pgTable("cms_auth_accounts", {
+  id: text("id").primaryKey(),
+  accountId: text("account_id").notNull(),
+  providerId: text("provider_id").notNull(),
+  userId: text("user_id").notNull(),
+  accessToken: text("access_token"),
+  refreshToken: text("refresh_token"),
+  idToken: text("id_token"),
+  accessTokenExpiresAt: text("access_token_expires_at"),
+  refreshTokenExpiresAt: text("refresh_token_expires_at"),
+  scope: text("scope"),
+  password: text("password"),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+}, (table) => ({
+  userIdIdx: index("auth_accounts_user_id_idx").on(table.userId),
+}));
+
+export const cmsAuthVerifications = pgTable("cms_auth_verifications", {
+  id: text("id").primaryKey(),
+  identifier: text("identifier").notNull(),
+  value: text("value").notNull(),
+  expiresAt: text("expires_at").notNull(),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+}, (table) => ({
+  identifierIdx: index("auth_verifications_identifier_idx").on(table.identifier),
+}));
+
+export const cmsAuthTwoFactors = pgTable("cms_auth_two_factors", {
+  id: text("id").primaryKey(),
+  secret: text("secret").notNull(),
+  backupCodes: text("backup_codes").notNull(),
+  userId: text("user_id").notNull(),
+  verified: boolean("verified").default(true),
+  failedVerificationCount: bigint("failed_verification_count", { mode: "number" }).default(0),
+  lockedUntil: text("locked_until"),
+}, (table) => ({
+  secretIdx: index("auth_two_factors_secret_idx").on(table.secret),
+  userIdIdx: index("auth_two_factors_user_id_idx").on(table.userId),
+}));
+
+export const cmsAuthPasskeys = pgTable("cms_auth_passkeys", {
+  id: text("id").primaryKey(),
+  name: text("name"),
+  publicKey: text("public_key").notNull(),
+  userId: text("user_id").notNull(),
+  credentialID: text("credential_id").notNull(),
+  counter: bigint("counter", { mode: "number" }).notNull(),
+  deviceType: text("device_type").notNull(),
+  backedUp: boolean("backed_up").notNull(),
+  transports: text("transports"),
+  createdAt: text("created_at"),
+  aaguid: text("aaguid"),
+}, (table) => ({
+  userIdIdx: index("auth_passkeys_user_id_idx").on(table.userId),
+  credentialIDIdx: index("auth_passkeys_credential_id_idx").on(table.credentialID),
+}));
+
+export const cmsTables = {
+  users: { main: cmsUsers },
+  authors: { main: cmsAuthors, translations: cmsAuthorsTranslations },
+  posts: { main: cmsPosts, translations: cmsPostsTranslations, versions: cmsPostsVersions },
+  pages: { main: cmsPages, translations: cmsPagesTranslations, versions: cmsPagesVersions },
+};
+
+export const dialect = "postgres";

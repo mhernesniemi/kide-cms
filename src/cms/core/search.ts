@@ -2,6 +2,7 @@ import { and, eq, sql } from "drizzle-orm";
 
 import type { CollectionConfig, FieldConfig, RichTextDocument, SearchableConfig } from "./define";
 import { documentRoute, getLabelField, getTranslatableFieldNames } from "./define";
+import { executeSql, isPostgres, selectSql } from "./dialect";
 import { getDb } from "./runtime";
 import { getSchema } from "./schema";
 import { escapeHtml, richTextToPlainText } from "./values";
@@ -43,6 +44,11 @@ export const resetSearchSchemaCache = () => {
 export const ensureSearchSchema = async (): Promise<void> => {
   if (schemaReady) return;
   const db = await getDb();
+  if (isPostgres()) {
+    await ensurePostgresSearchSchema(db);
+    schemaReady = true;
+    return;
+  }
 
   // Schema migration: if the existing table was created with an older column set
   // or tokenizer, drop it so we can recreate. Rows are rebuilt on the next
@@ -74,6 +80,42 @@ export const ensureSearchSchema = async (): Promise<void> => {
     )`,
   );
   schemaReady = true;
+};
+
+// A plain table: Postgres has no FTS5. `content` is what queries match, lowercased once on write.
+// pg_trgm, when the server has it, indexes it for the substring LIKEs; without it they scan.
+const ensurePostgresSearchSchema = async (db: any) => {
+  await db.transaction(async (tx: any) => {
+    // Concurrent CREATE ... IF NOT EXISTS can still collide in Postgres' catalog.
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext('kide:search-index'))`);
+    await tx.execute(sql`CREATE TABLE IF NOT EXISTS cms_search_index (
+      title text NOT NULL,
+      body text NOT NULL,
+      collection text NOT NULL,
+      doc_id text NOT NULL,
+      locale text NOT NULL DEFAULT '',
+      url text NOT NULL,
+      status text NOT NULL,
+      published_at text NOT NULL DEFAULT '',
+      content text GENERATED ALWAYS AS (lower(title || ' ' || body)) STORED
+    )`);
+    await tx.execute(sql`CREATE INDEX IF NOT EXISTS cms_search_index_doc_idx ON cms_search_index (collection, doc_id)`);
+  });
+  try {
+    const [trgm] = await selectSql<{ installed: boolean }>(
+      db,
+      sql`SELECT EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'pg_trgm') AS installed`,
+    );
+    if (!trgm?.installed) await db.execute(sql`CREATE EXTENSION IF NOT EXISTS pg_trgm`);
+    await db.execute(
+      sql`CREATE INDEX IF NOT EXISTS cms_search_index_content_idx ON cms_search_index USING gin (content gin_trgm_ops)`,
+    );
+  } catch (error) {
+    console.warn(
+      "[search] pg_trgm is not available, so search scans the index table:",
+      error instanceof Error ? error.message : error,
+    );
+  }
 };
 
 const isJsonField = (field: FieldConfig) =>
@@ -158,69 +200,86 @@ export const indexDocument = async (
   try {
     await ensureSearchSchema();
     const db = await getDb();
-    const schema = getSchema();
-    const tables = schema.cmsTables[collection.slug] as
-      | {
-          main: any;
-          translations?: any;
-        }
-      | undefined;
-    if (!tables) return;
+    if (!isPostgres()) return await writeIndexRows(db, collection, docId, locales, defaultLocale);
+    // A create and its publish index the same document concurrently; the lock keeps their
+    // delete-then-insert from interleaving into duplicate rows.
+    await db.transaction(async (tx: any) => {
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${`kide:search:${collection.slug}:${docId}`}))`);
+      await writeIndexRows(tx, collection, docId, locales, defaultLocale);
+    });
+  } catch (error) {
+    console.warn("[search] failed to index", collection.slug, docId, error);
+  }
+};
 
-    await db.run(sql`DELETE FROM cms_search_index WHERE collection = ${collection.slug} AND doc_id = ${docId}`);
+const writeIndexRows = async (
+  db: any,
+  collection: CollectionConfig,
+  docId: string,
+  locales: string[],
+  defaultLocale?: string | null,
+): Promise<void> => {
+  const schema = getSchema();
+  const tables = schema.cmsTables[collection.slug] as
+    | {
+        main: any;
+        translations?: any;
+      }
+    | undefined;
+  if (!tables) return;
 
-    const rows = await db.select().from(tables.main).where(eq(tables.main._id, docId)).limit(1);
-    if (rows.length === 0) return;
-    const base = parseJsonFields(collection, rows[0] as Record<string, unknown>);
+  await executeSql(db, sql`DELETE FROM cms_search_index WHERE collection = ${collection.slug} AND doc_id = ${docId}`);
 
-    // Published-only — if the collection supports drafts and this doc isn't published, skip.
-    if (collection.drafts && base._status !== "published") return;
+  const rows = await db.select().from(tables.main).where(eq(tables.main._id, docId)).limit(1);
+  if (rows.length === 0) return;
+  const base = parseJsonFields(collection, rows[0] as Record<string, unknown>);
 
-    const translatableFields = getTranslatableFieldNames(collection);
-    const hasTranslations = !!tables.translations && translatableFields.length > 0;
-    const localesToIndex: Array<string | null> = hasTranslations && locales.length > 0 ? [...locales] : [null];
+  // Published-only — if the collection supports drafts and this doc isn't published, skip.
+  if (collection.drafts && base._status !== "published") return;
 
-    const searchableFieldNames = resolveSearchableFieldNames(collection);
-    const labelField = getLabelField(collection);
+  const translatableFields = getTranslatableFieldNames(collection);
+  const hasTranslations = !!tables.translations && translatableFields.length > 0;
+  const localesToIndex: Array<string | null> = hasTranslations && locales.length > 0 ? [...locales] : [null];
 
-    for (const locale of localesToIndex) {
-      const doc: Record<string, unknown> = { ...base };
-      if (locale && hasTranslations) {
-        const trRows = await db
-          .select()
-          .from(tables.translations)
-          .where(and(eq(tables.translations._entityId, docId), eq(tables.translations._languageCode, locale)))
-          .limit(1);
-        if (trRows.length > 0) {
-          const translation = parseJsonFields(collection, trRows[0] as Record<string, unknown>);
-          for (const fieldName of translatableFields) {
-            if (translation[fieldName] !== undefined && translation[fieldName] !== null) {
-              doc[fieldName] = translation[fieldName];
-            }
+  const searchableFieldNames = resolveSearchableFieldNames(collection);
+  const labelField = getLabelField(collection);
+
+  for (const locale of localesToIndex) {
+    const doc: Record<string, unknown> = { ...base };
+    if (locale && hasTranslations) {
+      const trRows = await db
+        .select()
+        .from(tables.translations)
+        .where(and(eq(tables.translations._entityId, docId), eq(tables.translations._languageCode, locale)))
+        .limit(1);
+      if (trRows.length > 0) {
+        const translation = parseJsonFields(collection, trRows[0] as Record<string, unknown>);
+        for (const fieldName of translatableFields) {
+          if (translation[fieldName] !== undefined && translation[fieldName] !== null) {
+            doc[fieldName] = translation[fieldName];
           }
         }
       }
-
-      const title = String(doc[labelField] ?? doc.slug ?? docId);
-      const bodyParts = searchableFieldNames
-        .map((name) => {
-          const field = collection.fields[name];
-          if (!field) return "";
-          return flattenField(field, doc[name]);
-        })
-        .map((chunk) => chunk.trim())
-        .filter(Boolean);
-      const body = bodyParts.join("\n\n");
-      const url = documentRoute(collection, doc, locale, defaultLocale);
-      const publishedAt = String(doc._publishedAt ?? doc._createdAt ?? "");
-
-      await db.run(
-        sql`INSERT INTO cms_search_index (title, body, collection, doc_id, locale, url, status, published_at)
-            VALUES (${title}, ${body}, ${collection.slug}, ${docId}, ${locale ?? ""}, ${url}, 'published', ${publishedAt})`,
-      );
     }
-  } catch (error) {
-    console.warn("[search] failed to index", collection.slug, docId, error);
+
+    const title = String(doc[labelField] ?? doc.slug ?? docId);
+    const bodyParts = searchableFieldNames
+      .map((name) => {
+        const field = collection.fields[name];
+        if (!field) return "";
+        return flattenField(field, doc[name]);
+      })
+      .map((chunk) => chunk.trim())
+      .filter(Boolean);
+    const body = bodyParts.join("\n\n");
+    const url = documentRoute(collection, doc, locale, defaultLocale);
+    const publishedAt = String(doc._publishedAt ?? doc._createdAt ?? "");
+
+    await executeSql(
+      db,
+      sql`INSERT INTO cms_search_index (title, body, collection, doc_id, locale, url, status, published_at)
+          VALUES (${title}, ${body}, ${collection.slug}, ${docId}, ${locale ?? ""}, ${url}, 'published', ${publishedAt})`,
+    );
   }
 };
 
@@ -228,7 +287,7 @@ export const removeDocument = async (collectionSlug: string, docId: string): Pro
   try {
     await ensureSearchSchema();
     const db = await getDb();
-    await db.run(sql`DELETE FROM cms_search_index WHERE collection = ${collectionSlug} AND doc_id = ${docId}`);
+    await executeSql(db, sql`DELETE FROM cms_search_index WHERE collection = ${collectionSlug} AND doc_id = ${docId}`);
   } catch (error) {
     console.warn("[search] failed to remove", collectionSlug, docId, error);
   }
@@ -256,12 +315,15 @@ const toFtsQuery = (raw: string): string => {
     .filter((term) => term.length >= 3);
   if (terms.length === 0) return "";
 
-  return terms
-    .map((term) => {
-      const parts = [`"${term}"`, ...termToTrigrams(term).map((t) => `"${t}"`)];
-      return `(${parts.join(" OR ")})`;
-    })
-    .join(" ");
+  return (
+    terms
+      .map((term) => {
+        const parts = [`"${term}"`, ...termToTrigrams(term).map((t) => `"${t}"`)];
+        return `(${parts.join(" OR ")})`;
+      })
+      // FTS5 has no implicit AND between parenthesized groups.
+      .join(" AND ")
+  );
 };
 
 /**
@@ -360,15 +422,29 @@ const fuzzyScore = (queryTerms: string[], docText: string): number | null => {
   return total;
 };
 
-export const search = async (query: string, options: SearchOptions = {}): Promise<SearchResult[]> => {
-  const fts = toFtsQuery(query);
-  if (!fts) return [];
-  await ensureSearchSchema();
-  const db = await getDb();
+type SearchRow = {
+  collection: string;
+  docId: string;
+  locale: string;
+  title: string;
+  url: string;
+  publishedAt: string;
+  snippet: string;
+  rank: number;
+  /** The whole indexed text: the fuzzy gate needs every term of a multi-word query, not just the snippet's. */
+  scoringText: string;
+};
 
-  const limit = Math.min(Math.max(options.limit ?? 20, 1), 200);
+const searchTerms = (query: string) =>
+  query
+    .toLowerCase()
+    .replace(/["'()]/g, " ")
+    .split(/\s+/)
+    .map((t) => t.trim())
+    .filter((t) => t.length >= 3);
 
-  const conditions: Array<ReturnType<typeof sql>> = [sql`cms_search_index MATCH ${fts}`];
+const filterConditions = (options: SearchOptions) => {
+  const conditions: Array<ReturnType<typeof sql>> = [];
   if (options.locale) {
     conditions.push(sql`locale = ${options.locale}`);
   }
@@ -380,6 +456,84 @@ export const search = async (query: string, options: SearchOptions = {}): Promis
     const values = options.docIds.map((id) => sql`${id}`);
     conditions.push(sql`doc_id IN (${sql.join(values, sql`, `)})`);
   }
+  return conditions;
+};
+
+const escapeLike = (value: string) => value.replace(/[\\%_]/g, (char) => `\\${char}`);
+
+/** ~12 words around the first match, matches wrapped in the snippet markers like FTS5's snippet(). */
+export const postgresSnippet = (body: string, terms: string[]): string => {
+  const words = body.split(/\s+/).filter(Boolean);
+  if (words.length === 0) return "";
+  const needles = [...terms, ...terms.flatMap(termToTrigrams)];
+  const hit = words.findIndex((word) => needles.some((needle) => word.toLowerCase().includes(needle)));
+  const start = hit <= 3 ? 0 : hit - 3;
+  const window = words.slice(start, start + 12);
+  const marked = window.map((word) => {
+    const lower = word.toLowerCase();
+    const term = terms.find((candidate) => lower.includes(candidate));
+    if (!term) return word;
+    const at = lower.indexOf(term);
+    return `${word.slice(0, at)}${MARK_OPEN}${word.slice(at, at + term.length)}${MARK_CLOSE}${word.slice(at + term.length)}`;
+  });
+  return `${start > 0 ? "…" : ""}${marked.join(" ")}${start + 12 < words.length ? "…" : ""}`;
+};
+
+// The FTS5 query's shape in LIKEs: every term must match, as itself or any of its trigrams.
+// More matching trigrams, and the term in the title, rank higher; rank is negated like bm25.
+const postgresRows = async (db: any, terms: string[], options: SearchOptions, limit: number) => {
+  const pattern = (needle: string) => `%${escapeLike(needle)}%`;
+  const matches = (needle: string) => sql`content LIKE ${pattern(needle)}`;
+  const conditions = [
+    ...terms.map((term) => sql`(${sql.join([term, ...termToTrigrams(term)].map(matches), sql` OR `)})`),
+    ...filterConditions(options),
+  ];
+  const score = sql.join(
+    terms.flatMap((term) => [
+      sql`CASE WHEN lower(title) LIKE ${pattern(term)} THEN 4 ELSE 0 END`,
+      sql`CASE WHEN content LIKE ${pattern(term)} THEN 2 ELSE 0 END`,
+      ...termToTrigrams(term).map((trigram) => sql`CASE WHEN content LIKE ${pattern(trigram)} THEN 1 ELSE 0 END`),
+    ]),
+    sql` + `,
+  );
+  const orderBy =
+    options.sort === "title"
+      ? sql`lower(title) ASC`
+      : options.sort === "date"
+        ? sql`CASE WHEN published_at = '' THEN 1 ELSE 0 END, published_at DESC`
+        : sql`rank ASC`;
+  const rows = await selectSql<SearchRow & { body: string }>(
+    db,
+    sql`SELECT collection, doc_id AS "docId", locale, title, url, published_at AS "publishedAt", body,
+      -(${score}) AS rank
+    FROM cms_search_index
+    WHERE ${sql.join(conditions, sql` AND `)}
+    ORDER BY ${orderBy}
+    LIMIT ${limit}`,
+  );
+  return rows.map(({ body, ...row }) => ({
+    ...row,
+    rank: Number(row.rank),
+    snippet: postgresSnippet(body, terms),
+    scoringText: `${row.title} ${body}`,
+  }));
+};
+
+export const search = async (query: string, options: SearchOptions = {}): Promise<SearchResult[]> => {
+  const fts = toFtsQuery(query);
+  if (!fts) return [];
+  await ensureSearchSchema();
+  const db = await getDb();
+
+  const limit = Math.min(Math.max(options.limit ?? 20, 1), 200);
+  const rows = isPostgres()
+    ? await postgresRows(db, searchTerms(query), options, limit)
+    : await sqliteRows(db, fts, options, limit);
+  return rankResults(query, rows, options);
+};
+
+const sqliteRows = async (db: any, fts: string, options: SearchOptions, limit: number): Promise<SearchRow[]> => {
+  const conditions = [sql`cms_search_index MATCH ${fts}`, ...filterConditions(options)];
   const whereClause = sql.join(conditions, sql` AND `);
 
   const orderBy =
@@ -399,22 +553,17 @@ export const search = async (query: string, options: SearchOptions = {}): Promis
       url,
       published_at AS "publishedAt",
       snippet(cms_search_index, 1, ${MARK_OPEN}, ${MARK_CLOSE}, '…', 12) AS snippet,
+      title || ' ' || body AS "scoringText",
       bm25(cms_search_index) AS rank
     FROM cms_search_index
     WHERE ${whereClause}
     ORDER BY ${orderBy}
     LIMIT ${limit}`,
-  )) as Array<{
-    collection: string;
-    docId: string;
-    locale: string;
-    title: string;
-    url: string;
-    publishedAt: string;
-    snippet: string;
-    rank: number;
-  }>;
+  )) as SearchRow[];
+  return rows;
+};
 
+const rankResults = (query: string, rows: SearchRow[], options: SearchOptions): SearchResult[] => {
   const mapped = rows.map((row) => ({
     collection: row.collection,
     docId: row.docId,
@@ -424,20 +573,14 @@ export const search = async (query: string, options: SearchOptions = {}): Promis
     publishedAt: row.publishedAt && row.publishedAt !== "" ? row.publishedAt : null,
     snippet: escapeHtml(row.snippet).split(MARK_OPEN).join("<mark>").split(MARK_CLOSE).join("</mark>"),
     rank: row.rank,
-    // Raw snippet with FTS5 markers stripped, for fuzzy scoring
-    _scoringText: `${row.title} ${row.snippet.split(MARK_OPEN).join("").split(MARK_CLOSE).join("")}`,
+    _scoringText: row.scoringText,
   }));
 
   // Fuzzy filter runs regardless of sort mode — it's a correctness gate, not
   // a ranking concern. FTS5's trigram OR is permissive by design (to catch
   // typos); without this filter, a random string like "kikkomaanidkssoecncru"
   // matches any doc that happens to contain any 3-char slice.
-  const queryTerms = query
-    .toLowerCase()
-    .replace(/["'()]/g, " ")
-    .split(/\s+/)
-    .map((t) => t.trim())
-    .filter((t) => t.length >= 3);
+  const queryTerms = searchTerms(query);
   const scored = mapped
     .map((row) => ({ row, fuzz: fuzzyScore(queryTerms, row._scoringText) }))
     .filter((entry): entry is { row: (typeof mapped)[number]; fuzz: number } => entry.fuzz !== null);
@@ -468,7 +611,7 @@ export const reindexAll = async (
 ): Promise<{ indexed: number }> => {
   await ensureSearchSchema();
   const db = await getDb();
-  await db.run(sql`DELETE FROM cms_search_index`);
+  await executeSql(db, sql`DELETE FROM cms_search_index`);
 
   const schema = getSchema();
   let indexed = 0;

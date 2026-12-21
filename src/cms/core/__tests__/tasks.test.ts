@@ -3,13 +3,10 @@
  * in-memory SQLite DB. Covers enqueue/drain, retry backoff, terminal failure,
  * concurrent-claim safety, dedupe keys, schedule ticks, and pruning.
  */
-import Database from "better-sqlite3";
 import { and, eq } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/better-sqlite3";
-import { pushSQLiteSchema } from "drizzle-kit/api";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
-import * as generatedSchema from "./fixtures/project/src/cms/.generated/schema";
+import { generatedSchema, openTestDatabase, type TestDatabase } from "./test-database";
 import type { CMSConfig } from "../define";
 import { drainTasks, enqueueTask, pruneTasks, tickSchedules } from "../tasks";
 import { configureCmsRuntime, resetCmsRuntime } from "../runtime";
@@ -17,22 +14,19 @@ import { initSchema, resetSchema } from "../schema";
 
 const outbox = (generatedSchema as Record<string, any>).cmsOutbox;
 
-let sqlite: InstanceType<typeof Database>;
-let db: ReturnType<typeof drizzle>;
+let sqlite: TestDatabase;
+let db: any;
 
 const configWith = (integrations: CMSConfig["integrations"]): CMSConfig => ({
   collections: [],
   integrations,
 });
 
-const allRows = () => db.select().from(outbox).all() as Array<Record<string, unknown>>;
+const allRows = async () => (await db.select().from(outbox)) as Array<Record<string, unknown>>;
 
 beforeAll(async () => {
-  sqlite = new Database(":memory:");
-  db = drizzle(sqlite);
-
-  const { statementsToExecute } = await pushSQLiteSchema({ ...generatedSchema }, db as never);
-  for (const statement of statementsToExecute) sqlite.exec(statement);
+  sqlite = await openTestDatabase();
+  db = sqlite.db;
 
   initSchema(generatedSchema as never);
   configureCmsRuntime({
@@ -45,14 +39,14 @@ beforeAll(async () => {
   });
 });
 
-afterAll(() => {
+afterAll(async () => {
   resetCmsRuntime();
   resetSchema();
-  sqlite.close();
+  await sqlite.close();
 });
 
-beforeEach(() => {
-  sqlite.exec("DELETE FROM cms_outbox");
+beforeEach(async () => {
+  await sqlite.exec("DELETE FROM cms_outbox");
 });
 
 describe("enqueueTask", () => {
@@ -60,7 +54,7 @@ describe("enqueueTask", () => {
     const id = await enqueueTask("demo.task", { hello: "world" });
     expect(id).toBeTruthy();
 
-    const rows = allRows();
+    const rows = await allRows();
     expect(rows).toHaveLength(1);
     expect(rows[0].type).toBe("demo.task");
     expect(rows[0].status).toBe("pending");
@@ -71,7 +65,7 @@ describe("enqueueTask", () => {
 
   it("respects delayMs", async () => {
     await enqueueTask("demo.task", null, { delayMs: 60_000 });
-    const rows = allRows();
+    const rows = await allRows();
     expect(Number(rows[0].nextAttemptAt)).toBeGreaterThan(Date.now() + 30_000);
   });
 
@@ -80,7 +74,7 @@ describe("enqueueTask", () => {
     const second = await enqueueTask("demo.task", { n: 2 }, { dedupeKey: "demo" });
     expect(first).toBeTruthy();
     expect(second).toBeNull();
-    expect(allRows()).toHaveLength(1);
+    expect(await allRows()).toHaveLength(1);
   });
 
   it("does not dedupe against done tasks", async () => {
@@ -88,7 +82,7 @@ describe("enqueueTask", () => {
     await db.update(outbox).set({ status: "done" }).where(eq(outbox._id, id));
     const second = await enqueueTask("demo.task", null, { dedupeKey: "demo" });
     expect(second).toBeTruthy();
-    expect(allRows()).toHaveLength(2);
+    expect(await allRows()).toHaveLength(2);
   });
 });
 
@@ -108,7 +102,7 @@ describe("drainTasks", () => {
 
     expect(result).toEqual({ processed: 1, succeeded: 1, failed: 0 });
     expect(seen).toEqual([{ n: 42 }]);
-    const rows = allRows();
+    const rows = await allRows();
     expect(rows[0].status).toBe("done");
     expect(rows[0].lastError).toBeNull();
   });
@@ -128,7 +122,7 @@ describe("drainTasks", () => {
 
     const first = await drainTasks(config);
     expect(first).toEqual({ processed: 1, succeeded: 0, failed: 0 });
-    let rows = allRows();
+    let rows = await allRows();
     expect(rows[0].status).toBe("pending");
     expect(rows[0].attempts).toBe(1);
     expect(rows[0].lastError).toBe("boom");
@@ -143,7 +137,7 @@ describe("drainTasks", () => {
       .where(eq(outbox._id, rows[0]._id));
     const second = await drainTasks(config);
     expect(second).toEqual({ processed: 1, succeeded: 0, failed: 1 });
-    rows = allRows();
+    rows = await allRows();
     expect(rows[0].status).toBe("failed");
     expect(rows[0].attempts).toBe(2);
     expect(calls).toBe(2);
@@ -154,7 +148,7 @@ describe("drainTasks", () => {
     await enqueueTask("unknown.task");
     const result = await drainTasks(config);
     expect(result).toEqual({ processed: 1, succeeded: 0, failed: 0 });
-    const rows = allRows();
+    const rows = await allRows();
     expect(rows[0].status).toBe("pending");
     expect(String(rows[0].lastError)).toMatch(/No task handler/);
   });
@@ -199,7 +193,7 @@ describe("tickSchedules", () => {
 
     const scheduled = await tickSchedules(config);
     expect(scheduled).toBe(1);
-    const rows = allRows();
+    const rows = await allRows();
     expect(rows).toHaveLength(1);
     expect(rows[0].type).toBe("sync.demo");
     expect(String(rows[0].dedupeKey)).toBe('schedule:sync.demo:{"locale":"fi"}');
@@ -212,7 +206,7 @@ describe("tickSchedules", () => {
 
     expect(await tickSchedules(config)).toBe(1);
     expect(await tickSchedules(config)).toBe(0);
-    expect(allRows()).toHaveLength(1);
+    expect(await allRows()).toHaveLength(1);
   });
 
   it("re-enqueues once the interval has elapsed and the previous run is finished", async () => {
@@ -225,7 +219,7 @@ describe("tickSchedules", () => {
     await db.update(outbox).set({ status: "done", createdAt: stale }).where(eq(outbox.type, "sync.demo"));
 
     expect(await tickSchedules(config)).toBe(1);
-    expect(allRows()).toHaveLength(2);
+    expect(await allRows()).toHaveLength(2);
   });
 
   it("keeps distinct payloads on distinct schedules apart", async () => {
@@ -237,7 +231,7 @@ describe("tickSchedules", () => {
     });
 
     expect(await tickSchedules(config)).toBe(2);
-    expect(allRows()).toHaveLength(2);
+    expect(await allRows()).toHaveLength(2);
   });
 });
 
@@ -252,7 +246,7 @@ describe("pruneTasks", () => {
     await db.update(outbox).set({ status: "failed", updatedAt: old }).where(eq(outbox._id, failedId));
 
     await pruneTasks();
-    const rows = allRows();
+    const rows = await allRows();
     expect(rows).toHaveLength(1);
     expect(rows.map((row) => row.status)).toEqual(["pending"]);
   });
@@ -262,7 +256,7 @@ describe("pruneTasks", () => {
     await db.update(outbox).set({ status: "failed", updatedAt: Date.now() }).where(eq(outbox._id, failedId));
 
     await pruneTasks();
-    const rows = allRows();
+    const rows = await allRows();
     expect(rows.find((row) => row._id === failedId)?.status).toBe("failed");
   });
 });

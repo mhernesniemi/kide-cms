@@ -5,6 +5,7 @@ let all: () => unknown;
 vi.mock("../../../core/runtime", () => ({
   getDb: async () => ({ all: async () => all() }),
 }));
+vi.mock("../../../core/schema", () => ({ getSchema: () => ({ dialect: "sqlite" }) }));
 vi.mock("../../../core/log", () => ({ log: { error: () => {} } }));
 
 const { GET } = await import("../health");

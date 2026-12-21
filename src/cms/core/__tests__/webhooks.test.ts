@@ -3,12 +3,9 @@
  * URL/headers/body — so a webhook's secret header is never persisted, and delivery re-resolves
  * the live config (URL, headers, payload) at drain time.
  */
-import Database from "better-sqlite3";
-import { drizzle } from "drizzle-orm/better-sqlite3";
-import { pushSQLiteSchema } from "drizzle-kit/api";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-import * as generatedSchema from "./fixtures/project/src/cms/.generated/schema";
+import { generatedSchema, openTestDatabase, type TestDatabase } from "./test-database";
 import { createCms } from "../api";
 import type { CMSConfig } from "../define";
 import { runWithRequestScope } from "../request-scope";
@@ -19,8 +16,8 @@ import { dispatchWebhooks } from "../webhooks";
 
 const outbox = (generatedSchema as Record<string, any>).cmsOutbox;
 
-let sqlite: InstanceType<typeof Database>;
-let db: ReturnType<typeof drizzle>;
+let sqlite: TestDatabase;
+let db: any;
 
 const SECRET = "Bearer super-secret-token";
 
@@ -39,10 +36,8 @@ const config: CMSConfig = {
 };
 
 beforeAll(async () => {
-  sqlite = new Database(":memory:");
-  db = drizzle(sqlite);
-  const { statementsToExecute } = await pushSQLiteSchema({ ...generatedSchema }, db as never);
-  for (const statement of statementsToExecute) sqlite.exec(statement);
+  sqlite = await openTestDatabase();
+  db = sqlite.db;
   initSchema(generatedSchema as never);
   configureCmsRuntime({
     getDb: async () => db,
@@ -52,10 +47,10 @@ beforeAll(async () => {
 
 beforeEach(async () => db.delete(outbox));
 afterEach(() => vi.restoreAllMocks());
-afterAll(() => {
+afterAll(async () => {
   resetCmsRuntime();
   resetSchema();
-  sqlite.close();
+  await sqlite.close();
 });
 
 describe("dispatchWebhooks", () => {
@@ -67,7 +62,7 @@ describe("dispatchWebhooks", () => {
       await new Promise((r) => setTimeout(r, 0));
     });
 
-    const rows = await db.select().from(outbox).all();
+    const rows = await db.select().from(outbox);
     expect(rows).toHaveLength(1);
     expect(rows[0].type).toBe("webhook.deliver");
     const stored = JSON.stringify(rows[0]);

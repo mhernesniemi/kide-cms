@@ -1,4 +1,6 @@
 type SchemaModule = {
+  /** Written by the generator; absent in schemas generated before Postgres support (SQLite). */
+  dialect?: "sqlite" | "postgres";
   cmsTables: Record<string, { main: any; translations?: any; versions?: any }>;
   cmsAssets: any;
   cmsAssetFolders: any;

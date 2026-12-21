@@ -275,7 +275,9 @@ export const cmsComments = sqliteTable("cms_comments", {
 export const cmsTables = {
   articles: { main: cmsArticles, translations: cmsArticlesTranslations, versions: cmsArticlesVersions },
   writers: { main: cmsWriters },
-};"
+};
+
+export const dialect = "sqlite";"
 `;
 
 exports[`generate > types.ts > matches the golden snapshot 1`] = `

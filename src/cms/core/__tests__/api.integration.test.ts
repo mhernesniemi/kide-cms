@@ -3,13 +3,10 @@
  * Exercises the full createCms pipeline — coercion, validation, slugs, drafts/publish,
  * translations, versions — plus DB-backed invites. Sessions: auth-engine.test.ts.
  */
-import Database from "better-sqlite3";
 import { eq } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/better-sqlite3";
-import { pushSQLiteSchema } from "drizzle-kit/api";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
-import * as generatedSchema from "./fixtures/project/src/cms/.generated/schema";
+import { generatedSchema, openTestDatabase, type TestDatabase } from "./test-database";
 import config from "./fixtures/config";
 import { createCms } from "../api";
 import { resolveLinkUrl } from "../values";
@@ -17,19 +14,13 @@ import { createInvite, consumeInvite, validateInvite } from "../auth";
 import { configureCmsRuntime, resetCmsRuntime } from "../runtime";
 import { initSchema, resetSchema } from "../schema";
 
-let sqlite: InstanceType<typeof Database>;
-let db: ReturnType<typeof drizzle>;
+let sqlite: TestDatabase;
+let db: any;
 let cms: ReturnType<typeof createCms>;
 
 beforeAll(async () => {
-  sqlite = new Database(":memory:");
-  db = drizzle(sqlite);
-
-  // Create all tables from the real generated schema. drizzle-kit's apply()
-  // assumes a libsql driver (calls .all() on DDL), so execute the generated
-  // statements directly against better-sqlite3 instead.
-  const { statementsToExecute } = await pushSQLiteSchema({ ...generatedSchema }, db as never);
-  for (const statement of statementsToExecute) sqlite.exec(statement);
+  sqlite = await openTestDatabase();
+  db = sqlite.db;
 
   initSchema(generatedSchema as never);
 
@@ -54,10 +45,10 @@ beforeAll(async () => {
   cms = createCms(config);
 });
 
-afterAll(() => {
+afterAll(async () => {
   resetCmsRuntime();
   resetSchema();
-  sqlite.close();
+  await sqlite.close();
 });
 
 afterEach(() => vi.restoreAllMocks());
@@ -134,10 +125,10 @@ describe("where operators", () => {
     middle = await (cms as any).posts.create({ title: "Ops middle", category: "ops-b", listed: false });
     late = await (cms as any).posts.create({ title: "Ops late", category: "ops", listed: true });
     const setPublishedAt = (id: string, date: string) =>
-      db.update(generatedSchema.cmsPosts).set({ _publishedAt: date }).where(eq(generatedSchema.cmsPosts._id, id)).run();
-    setPublishedAt(early._id, "2026-01-15T00:00:00.000Z");
-    setPublishedAt(middle._id, "2026-03-10T00:00:00.000Z");
-    setPublishedAt(late._id, "2026-05-01T00:00:00.000Z");
+      db.update(generatedSchema.cmsPosts).set({ _publishedAt: date }).where(eq(generatedSchema.cmsPosts._id, id));
+    await setPublishedAt(early._id, "2026-01-15T00:00:00.000Z");
+    await setPublishedAt(middle._id, "2026-03-10T00:00:00.000Z");
+    await setPublishedAt(late._id, "2026-05-01T00:00:00.000Z");
   });
 
   const findOps = (where: Record<string, unknown>, extra: Record<string, unknown> = {}) =>
@@ -257,6 +248,30 @@ describe("where operators", () => {
     await expect(
       (cms as any).pages.find({ where: { summary: { gt: "a" } }, status: "any" }, { _system: true }),
     ).resolves.toBeInstanceOf(Array);
+  });
+});
+
+describe("sorting", () => {
+  it("keeps decimals and sorts missing values first ascending, last descending, in both dialects", async () => {
+    for (const readingTime of [10, undefined, 2.5]) {
+      await (cms as any).posts.create({ title: `Sort ${readingTime}`, category: "sort-check", readingTime });
+    }
+    const times = async (direction: "asc" | "desc") =>
+      (
+        await (cms as any).posts.find({
+          where: { category: "sort-check" },
+          sort: { field: "readingTime", direction },
+          status: "any",
+        })
+      ).map((doc: { readingTime?: number | null }) => doc.readingTime ?? null);
+
+    expect(await times("asc")).toEqual([null, 2.5, 10]);
+    expect(await times("desc")).toEqual([10, 2.5, null]);
+    const over = await (cms as any).posts.find({
+      where: { category: "sort-check", readingTime: { gt: 2.4 } },
+      status: "any",
+    });
+    expect(over).toHaveLength(2);
   });
 });
 

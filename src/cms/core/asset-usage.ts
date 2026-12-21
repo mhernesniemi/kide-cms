@@ -1,6 +1,7 @@
 import { eq, or, sql, type SQL } from "drizzle-orm";
 
 import { getLabelField, type CMSConfig, type CollectionConfig, type FieldConfig } from "./define";
+import { isPostgres } from "./dialect";
 import { getDb } from "./runtime";
 import { getSchema } from "./schema";
 
@@ -106,11 +107,13 @@ const collectColumns = (table: Record<string, any>, targets: UsageTargets, inclu
 };
 
 /**
- * `instr` is a literal substring search — no LIKE wildcards to escape, and the
+ * `instr`/`strpos` is a literal substring search — no LIKE wildcards to escape, and the
  * storagePath is a random nanoid so a substring hit is never a false positive.
  */
-const matchExpression = (entry: ScanColumn, path: string): SQL =>
-  entry.exact ? eq(entry.column, path) : sql`instr(${entry.column}, ${path}) > 0`;
+const matchExpression = (entry: ScanColumn, path: string): SQL => {
+  if (entry.exact) return eq(entry.column, path);
+  return isPostgres() ? sql`strpos(${entry.column}, ${path}::text) > 0` : sql`instr(${entry.column}, ${path}) > 0`;
+};
 
 /**
  * Document ids per storagePath, per collection. One query per table — the DB does

@@ -4,6 +4,8 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { isPostgresProject, loadDatabaseEnv } from "./project-env.mjs";
+
 // Host-independent build/dev chores every host integration runs: code generation on
 // startup, and in dev, database setup plus regeneration when the schema changes.
 
@@ -111,6 +113,14 @@ export function startDevSchemaSync(root: string, configPath: string, generatorPa
     } catch (error) {
       console.error("  \x1b[31m[cms]\x1b[0m Database setup failed:", (error as Error).message);
       console.error("  \x1b[31m[cms]\x1b[0m Try running: npx drizzle-kit push --force");
+    }
+  } else if (isPostgresProject(root)) {
+    loadDatabaseEnv(root);
+    try {
+      pushSchema(root);
+    } catch (error) {
+      console.error("  \x1b[31m[cms]\x1b[0m Database setup failed:", (error as Error).message);
+      console.error("  \x1b[31m[cms]\x1b[0m Is Postgres running at CMS_DATABASE_URL? Then try: pnpm cms:push");
     }
   } else {
     const dbPath = path.join(root, "data", "cms.db");

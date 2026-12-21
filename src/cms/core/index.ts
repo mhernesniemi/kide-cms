@@ -14,6 +14,7 @@ export {
 export type { CmsRuntimeConfig, CmsStorageAdapter, CmsEmailAdapter, RequestScope } from "./runtime";
 
 export { initSchema, getSchema, resetSchema } from "./schema";
+export { getDialect, isPostgres } from "./dialect";
 export { presets, standardBlocks } from "./presets";
 
 export {
@@ -57,6 +58,8 @@ export type { ResolvedAdminAuthConfig } from "./auth-config";
 export type {
   CMSConfig,
   CollaborationConfig,
+  DatabaseConfig,
+  DatabaseDialect,
   CollaborationCollection,
   ResolvedCollaboration,
   CollectionConfig,

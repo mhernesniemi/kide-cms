@@ -1,22 +1,17 @@
-import Database from "better-sqlite3";
-import { drizzle } from "drizzle-orm/better-sqlite3";
-import { pushSQLiteSchema } from "drizzle-kit/api";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import * as generatedSchema from "./fixtures/project/src/cms/.generated/schema";
+import { generatedSchema, openTestDatabase, type TestDatabase } from "./test-database";
 import { collaboration } from "../collaboration";
 import { configureCmsRuntime, resetCmsRuntime } from "../runtime";
 import { initSchema, resetSchema } from "../schema";
 
-let sqlite: InstanceType<typeof Database>;
+let sqlite: TestDatabase;
 
 const author = { id: "user-a", email: "a@example.com", role: "editor" };
 
 beforeAll(async () => {
-  sqlite = new Database(":memory:");
-  const db = drizzle(sqlite);
-  const { statementsToExecute } = await pushSQLiteSchema({ ...generatedSchema }, db as never);
-  for (const statement of statementsToExecute) sqlite.exec(statement);
+  sqlite = await openTestDatabase();
+  const db = sqlite.db;
   initSchema(generatedSchema as never);
   configureCmsRuntime({
     getDb: async () => db,
@@ -24,10 +19,10 @@ beforeAll(async () => {
   });
 });
 
-afterAll(() => {
+afterAll(async () => {
   resetCmsRuntime();
   resetSchema();
-  sqlite.close();
+  await sqlite.close();
 });
 
 describe("collaboration core", () => {

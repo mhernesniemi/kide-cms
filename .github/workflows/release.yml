@@ -27,10 +27,13 @@ jobs:
               pnpm --filter @kidecms/wordpress check
               pnpm --filter @kidecms/wordpress test
               pnpm test
+              pnpm test:postgres
               pnpm test:workers
               pnpm verify:pack
           - name: Package mode
             run: pnpm verify:package
+          - name: Postgres
+            run: pnpm verify:postgres
           - name: Cloudflare
             run: pnpm verify:cloudflare
           - name: SvelteKit blank

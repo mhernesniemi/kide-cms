@@ -4,21 +4,18 @@
  * signed-in account could grant itself `admin`, overwrite another user's password, or
  * delete accounts through the ordinary collection API.
  */
-import Database from "better-sqlite3";
 import { eq } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/better-sqlite3";
-import { pushSQLiteSchema } from "drizzle-kit/api";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import * as generatedSchema from "./fixtures/project/src/cms/.generated/schema";
+import { generatedSchema, openTestDatabase, type TestDatabase } from "./test-database";
 import config from "./fixtures/config";
 import { __testHooks, createCms } from "../api";
 import { verifyPassword } from "../auth";
 import { configureCmsRuntime, resetCmsRuntime } from "../runtime";
 import { initSchema, resetSchema } from "../schema";
 
-let sqlite: InstanceType<typeof Database>;
-let db: ReturnType<typeof drizzle>;
+let sqlite: TestDatabase;
+let db: any;
 let cms: any;
 
 const system = { _system: true } as const;
@@ -29,10 +26,8 @@ let nonAdminId: string;
 let nonAdminCtx: { user: { id: string; role: string; email: string } };
 
 beforeAll(async () => {
-  sqlite = new Database(":memory:");
-  db = drizzle(sqlite);
-  const { statementsToExecute } = await pushSQLiteSchema({ ...generatedSchema }, db as never);
-  for (const statement of statementsToExecute) sqlite.exec(statement);
+  sqlite = await openTestDatabase();
+  db = sqlite.db;
   initSchema(generatedSchema as never);
   configureCmsRuntime({
     getDb: async () => db,
@@ -57,10 +52,10 @@ beforeAll(async () => {
   nonAdminCtx = { user: { id: nonAdminId, role: "editor", email: "editor@example.com" } };
 });
 
-afterAll(() => {
+afterAll(async () => {
   resetCmsRuntime();
   resetSchema();
-  sqlite.close();
+  await sqlite.close();
 });
 
 const readUser = (id: string) => cms.users.findById(id, { status: "any" }, system);

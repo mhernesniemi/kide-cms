@@ -3,12 +3,9 @@
  * schema. Image fields store the storagePath string, so "where is this used" is a
  * scan for that string across image columns and every JSON-serialized column.
  */
-import Database from "better-sqlite3";
-import { drizzle } from "drizzle-orm/better-sqlite3";
-import { pushSQLiteSchema } from "drizzle-kit/api";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import * as generatedSchema from "./fixtures/project/src/cms/.generated/schema";
+import { generatedSchema, openTestDatabase, type TestDatabase } from "./test-database";
 import config from "./fixtures/config";
 import { createCms } from "../api";
 import { assets, FolderMoveError, folders, stripMissingAssetImages } from "../assets";
@@ -17,8 +14,8 @@ import { setUsageConfig } from "../asset-usage";
 import { configureCmsRuntime, resetCmsRuntime } from "../runtime";
 import { initSchema, resetSchema } from "../schema";
 
-let sqlite: InstanceType<typeof Database>;
-let db: ReturnType<typeof drizzle>;
+let sqlite: TestDatabase;
+let db: any;
 let cms: any;
 
 const upload = (name: string) => assets.upload(new File([new Uint8Array([1, 2, 3, 4])], name, { type: "image/png" }));
@@ -28,11 +25,8 @@ const usageRefs = async (path: string) => (await findAssetUsage(config, path)).r
 const totalDocs = (refs: Array<{ docs: unknown[] }>) => refs.reduce((sum, ref) => sum + ref.docs.length, 0);
 
 beforeAll(async () => {
-  sqlite = new Database(":memory:");
-  db = drizzle(sqlite);
-
-  const { statementsToExecute } = await pushSQLiteSchema({ ...generatedSchema }, db as never);
-  for (const statement of statementsToExecute) sqlite.exec(statement);
+  sqlite = await openTestDatabase();
+  db = sqlite.db;
 
   initSchema(generatedSchema as never);
 
@@ -58,10 +52,10 @@ beforeAll(async () => {
   cms = createCms(config);
 });
 
-afterAll(() => {
+afterAll(async () => {
   resetCmsRuntime();
   resetSchema();
-  sqlite.close();
+  await sqlite.close();
 });
 
 describe("findAssetUsage", () => {
@@ -236,26 +230,26 @@ describe("assets.delete", () => {
     const asset = await upload("unverifiable.png");
     // Simulate schema drift: the table backing one collection is gone, so its
     // documents cannot be searched and "unused" is not a safe conclusion.
-    sqlite.exec("ALTER TABLE cms_pages RENAME TO cms_pages_hidden");
+    await sqlite.exec("ALTER TABLE cms_pages RENAME TO cms_pages_hidden");
     try {
       const error = await assets.delete(asset._id).catch((e: unknown) => e);
       expect(error).toBeInstanceOf(AssetInUseError);
       expect((error as AssetInUseError).incomplete).toContain("pages");
       expect(await assets.findById(asset._id)).not.toBeNull();
     } finally {
-      sqlite.exec("ALTER TABLE cms_pages_hidden RENAME TO cms_pages");
+      await sqlite.exec("ALTER TABLE cms_pages_hidden RENAME TO cms_pages");
     }
   });
 
   it("reports an unsearchable collection instead of claiming the asset is unused", async () => {
     const asset = await upload("unverifiable-usage.png");
-    sqlite.exec("ALTER TABLE cms_pages RENAME TO cms_pages_hidden");
+    await sqlite.exec("ALTER TABLE cms_pages RENAME TO cms_pages_hidden");
     try {
       const result = await findAssetUsage(config, asset.storagePath);
       expect(result.refs).toEqual([]);
       expect(result.incomplete).toContain("pages");
     } finally {
-      sqlite.exec("ALTER TABLE cms_pages_hidden RENAME TO cms_pages");
+      await sqlite.exec("ALTER TABLE cms_pages_hidden RENAME TO cms_pages");
     }
   });
 

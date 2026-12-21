@@ -1,21 +1,16 @@
-import Database from "better-sqlite3";
-import { drizzle } from "drizzle-orm/better-sqlite3";
-import { pushSQLiteSchema } from "drizzle-kit/api";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
-import * as generatedSchema from "./fixtures/project/src/cms/.generated/schema";
+import { generatedSchema, openTestDatabase, type TestDatabase } from "./test-database";
 import { consumeInvite, createInvite, hashToken } from "../auth";
 import { clearRateLimit, hitRateLimit, peekRateLimit, recordRateLimit } from "../rate-limit";
 import { configureCmsRuntime, resetCmsRuntime } from "../runtime";
 import { initSchema, resetSchema } from "../schema";
 
-let sqlite: InstanceType<typeof Database>;
+let sqlite: TestDatabase;
 
 beforeAll(async () => {
-  sqlite = new Database(":memory:");
-  const db = drizzle(sqlite);
-  const { statementsToExecute } = await pushSQLiteSchema({ ...generatedSchema }, db as never);
-  for (const statement of statementsToExecute) sqlite.exec(statement);
+  sqlite = await openTestDatabase();
+  const db = sqlite.db;
   initSchema(generatedSchema as never);
   configureCmsRuntime({
     getDb: async () => db,
@@ -24,10 +19,10 @@ beforeAll(async () => {
 });
 
 afterEach(() => vi.useRealTimers());
-afterAll(() => {
+afterAll(async () => {
   resetCmsRuntime();
   resetSchema();
-  sqlite.close();
+  await sqlite.close();
 });
 
 describe("hitRateLimit (increment-and-check)", () => {
@@ -92,7 +87,7 @@ describe("atomic single-use token consumption", () => {
   it("stores invite tokens hashed, not raw", async () => {
     const { token } = await createInvite("user-z");
     const schema = generatedSchema as never as { cmsInvites: any };
-    const db = drizzle(sqlite);
+    const db = sqlite.db;
     const { eq } = await import("drizzle-orm");
     const raw = await db.select().from(schema.cmsInvites).where(eq(schema.cmsInvites.token, token));
     expect(raw).toHaveLength(0);

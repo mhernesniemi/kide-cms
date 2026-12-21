@@ -1,6 +1,11 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { generateSQLiteDrizzleJson, generateSQLiteMigration } from "drizzle-kit/api";
+import {
+  generateDrizzleJson,
+  generateMigration,
+  generateSQLiteDrizzleJson,
+  generateSQLiteMigration,
+} from "drizzle-kit/api";
 
 // Diffs the generated schema against the latest committed snapshot. Any statement means a
 // schema change has no migration yet (`pnpm db:generate` was forgotten).
@@ -12,6 +17,7 @@ export async function pendingMigrationStatements(schema: Record<string, unknown>
   if (!last) throw new Error(`Migration journal at ${journalPath} is empty.`);
   const snapshotPath = path.join(dir, "meta", `${String(last.idx).padStart(4, "0")}_snapshot.json`);
   const prev = JSON.parse(readFileSync(snapshotPath, "utf8"));
+  if (schema.dialect === "postgres") return generateMigration(prev, generateDrizzleJson({ ...schema }));
   const cur = await generateSQLiteDrizzleJson({ ...schema });
   return generateSQLiteMigration(prev, cur);
 }

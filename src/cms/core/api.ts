@@ -15,6 +15,7 @@ import {
 } from "./auth-engine";
 import type { CMSConfig, CollectionConfig, FieldConfig, RichTextDocument } from "./define";
 import { documentRoute, getCollectionMap, getTranslatableFieldNames } from "./define";
+import { isPostgres } from "./dialect";
 import { getDb, trackTask } from "./runtime";
 import { getSchema } from "./schema";
 import { indexDocument, isCollectionSearchable, removeDocument } from "./search";
@@ -105,9 +106,9 @@ const ARRAY_OPERATORS = new Set(["contains", "in", "notIn"]);
 const isOperatorObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value) && !(value instanceof Date);
 
-// Raw SQL skips drizzle's column mapper, so booleans must be bound as 0/1 and dates as ISO text.
+// Raw SQL skips drizzle's column mapper, so booleans must be bound as SQLite's 0/1 and dates as ISO text.
 const bindWhereValue = (value: unknown) => {
-  if (typeof value === "boolean") return value ? 1 : 0;
+  if (typeof value === "boolean") return isPostgres() ? value : value ? 1 : 0;
   if (value instanceof Date) return value.toISOString();
   if (typeof value === "object" && value !== null) return JSON.stringify(value);
   return value;
@@ -120,8 +121,33 @@ const bindWhereValue = (value: unknown) => {
 const publishedValue = (collection: CollectionConfig, tables: any, key: string): unknown => {
   const field = collection.fields[key];
   if (!tables.main._published || !field) return tables.main[key];
+  return snapshotValue(field, tables.main._published, tables.main[key], key);
+};
+
+const translationPublishedValue = (collection: CollectionConfig, tr: any, key: string): unknown => {
+  const field = collection.fields[key];
+  if (!tr._published || !field) return tr[key];
+  return snapshotValue(field, tr._published, tr[key], key);
+};
+
+/** The snapshot's value for `key` when the snapshot has the key (even as JSON null), else the column. */
+const snapshotValue = (field: FieldConfig, snapshot: unknown, column: unknown, key: string): SQL => {
+  if (isPostgres()) {
+    const entry = sql`((${snapshot})::jsonb -> ${key}::text)`;
+    // `-> key` is SQL NULL only when the key is missing, like SQLite's json_type.
+    if (isJsonField(field))
+      return sql`(CASE WHEN ${entry} IS NOT NULL THEN NULLIF(${entry}, 'null'::jsonb)::text ELSE ${column} END)`;
+    const text = sql`((${snapshot})::jsonb ->> ${key}::text)`;
+    const typed =
+      field.type === "number"
+        ? sql`${text}::double precision`
+        : field.type === "boolean"
+          ? sql`${text}::boolean`
+          : text;
+    return sql`(CASE WHEN ${entry} IS NOT NULL THEN ${typed} ELSE ${column} END)`;
+  }
   const path = `$.${key}`;
-  const value = sql`(CASE WHEN json_type(${tables.main._published}, ${path}) IS NOT NULL THEN json_extract(${tables.main._published}, ${path}) ELSE ${tables.main[key]} END)`;
+  const value = sql`(CASE WHEN json_type(${snapshot}, ${path}) IS NOT NULL THEN json_extract(${snapshot}, ${path}) ELSE ${column} END)`;
   // A CASE has no column affinity; the CAST restores it so "3" still matches a number field.
   if (isJsonField(field)) return value;
   return field.type === "number" || field.type === "boolean"
@@ -129,15 +155,12 @@ const publishedValue = (collection: CollectionConfig, tables: any, key: string):
     : sql`CAST(${value} AS TEXT)`;
 };
 
-const translationPublishedValue = (collection: CollectionConfig, tr: any, key: string): unknown => {
-  const field = collection.fields[key];
-  if (!tr._published || !field) return tr[key];
-  const path = `$.${key}`;
-  const value = sql`(CASE WHEN json_type(${tr._published}, ${path}) IS NOT NULL THEN json_extract(${tr._published}, ${path}) ELSE ${tr[key]} END)`;
-  if (isJsonField(field)) return value;
-  return field.type === "number" || field.type === "boolean"
-    ? sql`CAST(${value} AS NUMERIC)`
-    : sql`CAST(${value} AS TEXT)`;
+/** Rows of a JSON array column; anything that isn't an array has no members, as with SQLite's json_each on null. */
+const jsonMembers = (column: unknown, match: SQL): SQL => {
+  if (!isPostgres()) return sql`EXISTS (SELECT 1 FROM json_each(${column}) WHERE json_each.value ${match})`;
+  const json = sql`NULLIF(${column}, '')::jsonb`;
+  const array = sql`(CASE WHEN jsonb_typeof(${json}) = 'array' THEN ${json} ELSE '[]'::jsonb END)`;
+  return sql`EXISTS (SELECT 1 FROM jsonb_array_elements_text(${array}) AS member(value) WHERE member.value ${match})`;
 };
 
 /** Stable fingerprint of a document's translatable values; translations store it to detect an outdated original. */
@@ -158,17 +181,22 @@ export type LocaleState = {
   outdated?: boolean;
 };
 
+const NEVER = sql`1 = 0`;
+const ALWAYS = sql`1 = 1`;
+
 const operatorCondition = (column: unknown, op: string, value: unknown, arrayValued: boolean): SQL => {
+  // Postgres array members are text; SQLite's json_each keeps the JSON type.
+  const bind = (item: unknown) => (arrayValued && isPostgres() ? String(bindWhereValue(item)) : bindWhereValue(item));
   const list = () =>
     sql.join(
-      (value as unknown[]).map((item) => sql`${bindWhereValue(item)}`),
+      (value as unknown[]).map((item) => sql`${bind(item)}`),
       sql`, `,
     );
   if (arrayValued) {
-    const members = (match: SQL) => sql`EXISTS (SELECT 1 FROM json_each(${column}) WHERE json_each.value ${match})`;
-    if (op === "contains") return members(sql`= ${bindWhereValue(value)}`);
-    if (op === "in") return (value as unknown[]).length === 0 ? sql`0` : members(sql`IN (${list()})`);
-    return (value as unknown[]).length === 0 ? sql`1` : sql`NOT ${members(sql`IN (${list()})`)}`;
+    const members = (match: SQL) => jsonMembers(column, match);
+    if (op === "contains") return members(sql`= ${bind(value)}`);
+    if (op === "in") return (value as unknown[]).length === 0 ? NEVER : members(sql`IN (${list()})`);
+    return (value as unknown[]).length === 0 ? ALWAYS : sql`NOT ${members(sql`IN (${list()})`)}`;
   }
   switch (op) {
     case "ne":
@@ -184,9 +212,9 @@ const operatorCondition = (column: unknown, op: string, value: unknown, arrayVal
     case "lte":
       return sql`${column} <= ${bindWhereValue(value)}`;
     case "in":
-      return (value as unknown[]).length === 0 ? sql`0` : sql`${column} IN (${list()})`;
+      return (value as unknown[]).length === 0 ? NEVER : sql`${column} IN (${list()})`;
     default:
-      return (value as unknown[]).length === 0 ? sql`1` : sql`(${column} IS NULL OR ${column} NOT IN (${list()}))`;
+      return (value as unknown[]).length === 0 ? ALWAYS : sql`(${column} IS NULL OR ${column} NOT IN (${list()}))`;
   }
 };
 
@@ -302,7 +330,13 @@ const buildWhereConditions = (
 // With snapshot candidates in play, the unary + keeps SQLite (no ANALYZE stats) from
 // picking the low-selectivity _status index over the candidate _id lookup.
 const statusCondition = (tables: any, status: string, byCandidates: boolean) =>
-  byCandidates ? sql`+${tables.main._status} = ${status}` : eq(tables.main._status, status);
+  byCandidates && !isPostgres() ? sql`+${tables.main._status} = ${status}` : eq(tables.main._status, status);
+
+// Postgres sorts nulls last ascending; SQLite sorts them first. Keep SQLite's order everywhere.
+const orderByValue = (column: any, direction: "asc" | "desc" | undefined) => {
+  if (!isPostgres()) return direction === "desc" ? desc(column) : asc(column);
+  return direction === "desc" ? sql`${column} DESC NULLS LAST` : sql`${column} ASC NULLS FIRST`;
+};
 
 const ensureCollection = (config: CMSConfig, slug: string) => {
   const collection = getCollectionMap(config)[slug];
@@ -971,7 +1005,7 @@ export const createCms = (config: CMSConfig) => {
         if (options.sort) {
           if (tables.main[options.sort.field]) {
             const col = readValue(options.sort.field) as any;
-            query = query.orderBy(options.sort.direction === "desc" ? desc(col) : asc(col)) as any;
+            query = query.orderBy(orderByValue(col, options.sort.direction)) as any;
           }
         }
 

@@ -9,12 +9,14 @@ import { twoFactor } from "better-auth/plugins/two-factor";
 import { passkey } from "@better-auth/passkey";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { and, eq, inArray, isNotNull, sql } from "drizzle-orm";
+import * as pg from "drizzle-orm/pg-core";
 import { customType, integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
 import { nanoid } from "nanoid";
 
 import { hashPassword, verifyPassword, MIN_PASSWORD_LENGTH } from "./auth";
 import { enforcedSsoProviders, mfaRequiredFor, resolveAdminAuth } from "./auth-config";
 import { auditRequestMeta, logAudit } from "./audit";
+import { executeSql, isPostgres, isUniqueViolation } from "./dialect";
 import type { AdminAuthSsoProviderConfig, CMSConfig } from "./define";
 import { publicOrigin } from "./http";
 import { getDb, getEmail, readEnv } from "./runtime";
@@ -139,25 +141,38 @@ const isoDate = customType<{ data: Date; driverData: string }>({
   fromDriver: (value) => new Date(value),
 });
 
-const buildAdapterSchema = (specs: AuthTableSpec[]) =>
+const pgIsoDate = pg.customType<{ data: Date; driverData: string }>({
+  dataType: () => "text",
+  toDriver: (value) => (value instanceof Date ? value : new Date(value)).toISOString(),
+  fromDriver: (value) => new Date(value),
+});
+
+// Same column types as the generated schema (see toPostgresSchema in generator.ts).
+const columnBuilder = (column: AuthColumnSpec, postgres: boolean): any => {
+  if (postgres) {
+    if (column.type === "boolean") return pg.boolean(column.column);
+    if (column.type === "number") return pg.bigint(column.column, { mode: "number" });
+    if (column.type === "date") return pgIsoDate(column.column);
+    return pg.text(column.column);
+  }
+  if (column.type === "boolean") return integer(column.column, { mode: "boolean" });
+  if (column.type === "number") return integer(column.column);
+  if (column.type === "date") return isoDate(column.column);
+  return text(column.column);
+};
+
+const buildAdapterSchema = (specs: AuthTableSpec[], postgres: boolean) =>
   Object.fromEntries(
     specs.map((spec) => {
       const columns = Object.fromEntries(
         spec.columns.map((column) => {
-          let builder: any =
-            column.type === "boolean"
-              ? integer(column.column, { mode: "boolean" })
-              : column.type === "number"
-                ? integer(column.column)
-                : column.type === "date"
-                  ? isoDate(column.column)
-                  : text(column.column);
+          let builder = columnBuilder(column, postgres);
           if (column.field === "id") builder = builder.primaryKey();
           else if (column.required) builder = builder.notNull();
           return [column.field, builder];
         }),
       );
-      return [spec.model, sqliteTable(spec.table, columns)];
+      return [spec.model, postgres ? pg.pgTable(spec.table, columns) : sqliteTable(spec.table, columns)];
     }),
   );
 
@@ -487,7 +502,10 @@ export const getAdminAuth = (originOrRequest: string | Request): Promise<KideAut
     const options = buildAdminAuthOptions(config, { baseURL: origin, secret: resolveAuthSecret() });
     const auth = betterAuth({
       ...options,
-      database: drizzleAdapter(db, { provider: "sqlite", schema: buildAdapterSchema(authTableSpecs(options)) }),
+      database: drizzleAdapter(db, {
+        provider: isPostgres() ? "pg" : "sqlite",
+        schema: buildAdapterSchema(authTableSpecs(options), isPostgres()),
+      }),
     });
     await captureRefreshErrors(auth);
     return auth as unknown as KideAuth;
@@ -647,11 +665,14 @@ export const migrateLegacyAuth = async () => {
   // Better Auth looks users up by lowercased email; earlier versions stored it as typed.
   // A case-only duplicate keeps its spelling rather than colliding on the unique index.
   try {
-    await db.run(sql`
+    await executeSql(
+      db,
+      sql`
       UPDATE ${users} SET email = lower(email)
       WHERE email != lower(email)
         AND NOT EXISTS (SELECT 1 FROM ${users} other WHERE other.email = lower(${users}.email))
-    `);
+    `,
+    );
   } catch (error) {
     // Two case-variants of one address, neither lowercase: leave both for an admin to resolve.
     console.warn("[kide] Could not lowercase all user emails:", error instanceof Error ? error.message : error);
@@ -664,7 +685,9 @@ export const migrateLegacyAuth = async () => {
   const now = new Date().toISOString();
   await db.update(users).set({ _authEmailVerified: true }).where(isNotNull(users.password));
   try {
-    await db.run(sql`
+    await executeSql(
+      db,
+      sql`
       INSERT INTO cms_auth_accounts (id, account_id, provider_id, user_id, password, created_at, updated_at)
       SELECT 'legacy-' || u._id, u._id, 'credential', u._id, u.password, ${now}, ${now}
       FROM ${users} u
@@ -672,10 +695,11 @@ export const migrateLegacyAuth = async () => {
         AND NOT EXISTS (
           SELECT 1 FROM cms_auth_accounts a WHERE a.user_id = u._id AND a.provider_id = 'credential'
         )
-    `);
+    `,
+    );
   } catch (error) {
     // A concurrent cold start already inserted the same rows (deterministic ids).
-    if (!/UNIQUE|PRIMARY KEY/i.test(error instanceof Error ? error.message : String(error))) throw error;
+    if (!isUniqueViolation(error)) throw error;
   }
   await db.update(users).set({ password: null }).where(isNotNull(users.password));
 };

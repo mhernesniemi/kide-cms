@@ -1,0 +1,9 @@
+{
+  "dependencies": {
+    "add": { "postgres": "^4.3.0" },
+    "remove": ["better-sqlite3"]
+  },
+  "devDependencies": {
+    "remove": ["@types/better-sqlite3"]
+  }
+}

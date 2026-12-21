@@ -10,7 +10,8 @@ import {
   buildAdminAuthOptions,
 } from "./auth-engine";
 import type { AuthTableSpec } from "./auth-engine";
-import type { CMSConfig, CollectionConfig, FieldConfig } from "./define";
+import type { CMSConfig, CollectionConfig, DatabaseDialect, FieldConfig } from "./define";
+import { configDialect } from "./dialect";
 import { getTranslatableFieldNames } from "./define";
 
 type GeneratorOptions = {
@@ -41,12 +42,17 @@ const isJsonField = (field: FieldConfig) =>
   field.type === "blocks" ||
   (field.type === "relation" && field.hasMany);
 
-const generateColumnDef = (fieldName: string, field: FieldConfig, options: { bare?: boolean } = {}): string => {
+const generateColumnDef = (
+  fieldName: string,
+  field: FieldConfig,
+  options: { bare?: boolean; dialect?: DatabaseDialect } = {},
+): string => {
   const colName = snakeCase(fieldName);
   let col: string;
 
   if (field.type === "number") {
-    col = `integer("${colName}")`;
+    // SQLite keeps decimals in an integer column; Postgres needs a floating-point type for them.
+    col = options.dialect === "postgres" ? `doublePrecision("${colName}")` : `integer("${colName}")`;
   } else if (field.type === "boolean") {
     col = `integer("${colName}", { mode: "boolean" })`;
   } else {
@@ -107,7 +113,7 @@ const generateMainTable = (
   const columns: string[] = [`  _id: text("_id").primaryKey(),`];
 
   for (const [fieldName, field] of Object.entries(collection.fields)) {
-    columns.push(generateColumnDef(fieldName, field));
+    columns.push(generateColumnDef(fieldName, field, { dialect: configDialect(config) }));
   }
 
   if (authSpecs && isAuthUsersCollection(collection)) {
@@ -187,7 +193,9 @@ const generateTranslationsTable = (config: CMSConfig, collection: CollectionConf
   columns.push(`  _sourceHash: text("_source_hash"),`);
 
   for (const fieldName of translatableFields) {
-    columns.push(generateColumnDef(fieldName, collection.fields[fieldName], { bare: true }));
+    columns.push(
+      generateColumnDef(fieldName, collection.fields[fieldName], { bare: true, dialect: configDialect(config) }),
+    );
   }
 
   return `export const ${varName} = sqliteTable("${tableName}", {\n${columns.join("\n")}\n}, (table) => ({\n  uniqueLocale: unique().on(table._entityId, table._languageCode),\n}));`;
@@ -210,6 +218,17 @@ const generateVersionsTable = (collection: CollectionConfig): string | null => {
 };
 
 const SCHEMA_IMPORT_PLACEHOLDER = "/* kide:schema-imports */";
+
+/**
+ * The schema is written once in SQLite builders; Postgres maps them to its own types.
+ * Integers become bigint because Kide stores millisecond timestamps in them, which overflow int4.
+ */
+const toPostgresSchema = (source: string) =>
+  source
+    .replace(/\bsqliteTable\(/g, "pgTable(")
+    .replace(/\binteger\(("[^"]+"), \{ mode: "boolean" \}\)/g, "boolean($1)")
+    .replace(/\binteger\(("[^"]+")\)/g, 'bigint($1, { mode: "number" })')
+    .replace(/\breal\(/g, "doublePrecision(");
 
 const generateSchemaFile = (config: CMSConfig): string => {
   const parts: string[] = [`// auto-generated — do not edit`, SCHEMA_IMPORT_PLACEHOLDER, ``];
@@ -397,11 +416,18 @@ const generateSchemaFile = (config: CMSConfig): string => {
   parts.push(`export const cmsTables = {\n${tableExports.join("\n")}\n};`);
 
   // Import only the builders the schema calls, so generated code lints clean
-  const body = parts.join("\n");
-  const builders = ["sqliteTable", "text", "integer", "real", "unique", "index", "primaryKey"].filter((name) =>
-    new RegExp(`(?<![.\\w])${name}\\(`).test(body),
-  );
-  return body.replace(SCHEMA_IMPORT_PLACEHOLDER, `import { ${builders.join(", ")} } from "drizzle-orm/sqlite-core";`);
+  const dialect = configDialect(config);
+  parts.push("", `export const dialect = ${JSON.stringify(dialect)};`);
+  const body = dialect === "postgres" ? toPostgresSchema(parts.join("\n")) : parts.join("\n");
+  const [module, candidates] =
+    dialect === "postgres"
+      ? [
+          "drizzle-orm/pg-core",
+          ["pgTable", "text", "bigint", "boolean", "doublePrecision", "unique", "index", "primaryKey"],
+        ]
+      : ["drizzle-orm/sqlite-core", ["sqliteTable", "text", "integer", "real", "unique", "index", "primaryKey"]];
+  const builders = candidates.filter((name) => new RegExp(`(?<![.\\w])${name}\\(`).test(body));
+  return body.replace(SCHEMA_IMPORT_PLACEHOLDER, `import { ${builders.join(", ")} } from "${module}";`);
 };
 
 const zodTypeForField = (field: FieldConfig): string => {

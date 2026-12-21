@@ -438,3 +438,5 @@ export const cmsTables = {
   posts: { main: cmsPosts, translations: cmsPostsTranslations, versions: cmsPostsVersions },
   pages: { main: cmsPages, translations: cmsPagesTranslations, versions: cmsPagesVersions },
 };
+
+export const dialect = "sqlite";

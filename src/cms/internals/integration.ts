@@ -15,7 +15,8 @@ const packageDir = realpathSync(path.dirname(fileURLToPath(import.meta.url)));
 const packageRoot = path.dirname(packageDir);
 const packagePath = (...segments: string[]) => path.join(packageRoot, ...segments);
 
-// Embedded, Astro's server dep scan globs the SvelteKit adapter and the Node-only tsx launchers, which abort the scan.
+// Embedded, Astro's server dep scan globs the SvelteKit adapter and the Node-only tsx launchers, which abort the
+// scan, and finds PGlite in the Postgres test helper, which can't be pre-bundled for workerd.
 const skipSvelteKitScan: Plugin = {
   name: "kide:skip-sveltekit-scan",
   configEnvironment: (name) =>
@@ -24,6 +25,7 @@ const skipSvelteKitScan: Plugin = {
       : {
           optimizeDeps: {
             entries: [`!${packagePath("internals", "sveltekit")}/**`, `!${packagePath("internals")}/*.mjs`],
+            exclude: ["@electric-sql/pglite"],
           },
         },
 };
