@@ -54,6 +54,9 @@ jobs:
           - name: Scaffold cloudflare
             scaffold: true
             run: node scripts/verify-scaffold.mjs --target=cloudflare
+          - name: Add to SvelteKit app
+            scaffold: true
+            run: node scripts/verify-add.mjs
     steps:
       - uses: actions/checkout@v7
         with:
