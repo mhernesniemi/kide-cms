@@ -102,18 +102,23 @@ const ensurePostgresSearchSchema = async (db: any) => {
     await tx.execute(sql`CREATE INDEX IF NOT EXISTS cms_search_index_doc_idx ON cms_search_index (collection, doc_id)`);
   });
   try {
-    const [trgm] = await selectSql<{ installed: boolean }>(
-      db,
-      sql`SELECT EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'pg_trgm') AS installed`,
-    );
-    if (!trgm?.installed) await db.execute(sql`CREATE EXTENSION IF NOT EXISTS pg_trgm`);
-    await db.execute(
-      sql`CREATE INDEX IF NOT EXISTS cms_search_index_content_idx ON cms_search_index USING gin (content gin_trgm_ops)`,
-    );
+    // Its own transaction: a server without pg_trgm aborts it, and the table above must survive that.
+    await db.transaction(async (tx: any) => {
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext('kide:search-index'))`);
+      const [trgm] = await selectSql<{ installed: boolean }>(
+        tx,
+        sql`SELECT EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'pg_trgm') AS installed`,
+      );
+      if (!trgm?.installed) await tx.execute(sql`CREATE EXTENSION IF NOT EXISTS pg_trgm`);
+      await tx.execute(
+        sql`CREATE INDEX IF NOT EXISTS cms_search_index_content_idx ON cms_search_index USING gin (content gin_trgm_ops)`,
+      );
+    });
   } catch (error) {
+    const cause = error instanceof Error ? ((error.cause as Error | undefined) ?? error) : error;
     console.warn(
       "[search] pg_trgm is not available, so search scans the index table:",
-      error instanceof Error ? error.message : error,
+      cause instanceof Error ? cause.message : cause,
     );
   }
 };

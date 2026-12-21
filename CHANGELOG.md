@@ -20,6 +20,11 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versions are git tags
 - `kide eject` no longer adds the `cms:upgrade` and `cms:restore` scripts.
 - `create-kide-app` scaffolds package-mode projects only; the `--mode` flag is gone.
 
+### Fixed
+
+- On PostgreSQL, site search could skip creating its `pg_trgm` index when two documents were indexed at once, and fall
+  back to scanning.
+
 ## [0.44.0] - 2026-12-21
 
 ### Added
