@@ -1,8 +1,13 @@
-import type { Handle } from "@sveltejs/kit/hooks";
+import type { RequestEvent } from "@sveltejs/kit";
 import type { CmsContext, CmsLocals } from "../../routes/context";
 import { redirect } from "../../routes/context";
 import { handleKideRequest } from "../../routes/handler";
 
+// Kit 3 exports Handle from @sveltejs/kit/hooks, Kit 2 from @sveltejs/kit; this shape fits both.
+type Handle = (input: {
+  event: RequestEvent;
+  resolve: (event: RequestEvent) => Response | Promise<Response>;
+}) => Promise<Response>;
 type WaitUntil = (promise: Promise<unknown>) => void;
 type CfPlatform = { context?: { waitUntil?: WaitUntil } };
 
@@ -40,7 +45,7 @@ export const handle: Handle = async ({ event, resolve }) => {
     redirect,
   };
 
-  return handleKideRequest(context, () => resolve(event), {
+  return handleKideRequest(context, async () => resolve(event), {
     "/api/cms/preview/render": async ({ request }) => (await import("./preview")).renderPreview(request),
   });
 };

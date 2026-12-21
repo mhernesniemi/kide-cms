@@ -1,4 +1,4 @@
-import type { CmsRoute } from "../../context";
+import type { CmsLocals, CmsRoute } from "../../context";
 import config from "virtual:kide/config";
 import { collaboration } from "virtual:kide/runtime";
 import { isApprover, resolveCollaboration } from "../../../core";
@@ -11,7 +11,7 @@ const isEnabled = (collection: string) => resolveCollaboration(config, collectio
 // Requesting review (ready_for_review) and returning to draft (in_progress) stay open.
 const APPROVER_ONLY_STATES = new Set(["approved", "changes_requested"]);
 
-const getActor = (locals: App.Locals) => {
+const getActor = (locals: CmsLocals) => {
   const user = locals.user;
   return user ? { id: user.id, email: user.email, role: user.role } : null;
 };

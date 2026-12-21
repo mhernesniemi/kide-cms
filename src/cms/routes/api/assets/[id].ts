@@ -1,4 +1,4 @@
-import type { CmsRoute } from "../../context";
+import type { CmsLocals, CmsRoute } from "../../context";
 import config from "virtual:kide/config";
 import { AssetInUseError, assets } from "virtual:kide/runtime";
 
@@ -14,7 +14,7 @@ export const GET: CmsRoute = async ({ params }) => {
   return Response.json(asset);
 };
 
-const getActor = (locals: App.Locals) => {
+const getActor = (locals: CmsLocals) => {
   const user = locals.user;
   return user ? { id: user.id, email: user.email, role: user.role } : null;
 };

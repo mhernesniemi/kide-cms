@@ -1,4 +1,4 @@
-import type { CmsRoute } from "../../context";
+import type { CmsLocals, CmsRoute } from "../../context";
 
 import config from "virtual:kide/config";
 import { cms } from "virtual:kide/api";
@@ -15,7 +15,7 @@ const cmsRuntime = cms as Record<string, any> & { meta: typeof cms.meta };
 const publishAllowed = async (
   collection: { slug: string; drafts?: boolean },
   documentId: string,
-  locals: App.Locals,
+  locals: CmsLocals,
 ): Promise<boolean> => {
   const { enabled, requireApproval } = resolveCollaboration(config, collection.slug);
   if (!enabled || !requireApproval || !collection.drafts) return true;
@@ -108,7 +108,7 @@ const handleHtmlMutation = async (
   collectionSlug: string,
   documentId: string | undefined,
   request: Request,
-  locals: App.Locals,
+  locals: CmsLocals,
   cache?: { invalidate: (opts: { tags: string[] }) => void | Promise<void> },
 ) => {
   const { action, data, intent, redirectTo, locale, version } = await extractDataFromForm(request);
@@ -271,7 +271,7 @@ const handleHtmlMutation = async (
 };
 
 const getRuntimeContext = (
-  locals: App.Locals,
+  locals: CmsLocals,
   cache?: { invalidate: (opts: { tags: string[] }) => void | Promise<void> },
 ) => {
   const user = locals.user;
