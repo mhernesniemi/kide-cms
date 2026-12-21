@@ -7,8 +7,6 @@ import { Markdown } from "@tiptap/markdown";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Bold,
-  Check,
-  ChevronsUpDown,
   Italic,
   Heading2,
   Heading3,
@@ -21,15 +19,14 @@ import {
   Redo,
 } from "lucide-react";
 import { Button } from "./ui/button";
-import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "./ui/command";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "./ui/dialog";
 import { Input } from "./ui/input";
 import { Label } from "./ui/label";
-import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
 import { cn } from "../lib/utils";
 import { toggleHeading } from "../lib/editor-commands";
 import { openPreviewChannel } from "../lib/preview-channel";
 import ImageBrowseDialog from "./ImageBrowseDialog";
+import InternalLinkPicker, { type LinkableCollection } from "./InternalLinkPicker";
 import { starterKitOptions, cmsToTiptap, tiptapToCms } from "./richtext-tiptap";
 
 // -----------------------------------------------
@@ -68,36 +65,6 @@ const ToolbarButton = ({
 // Link dialog
 // -----------------------------------------------
 
-export type LinkGroup = { label: string; items: Array<{ label: string; href: string }> };
-
-/** Fetch published pages + posts for the internal-link picker. Shared by editors. */
-export async function fetchLinkGroups(): Promise<LinkGroup[]> {
-  const [pagesRes, postsRes] = await Promise.all([
-    fetch("/api/cms/pages?status=published&limit=200").then((r) => (r.ok ? r.json() : { docs: [] })),
-    fetch("/api/cms/posts?status=published&limit=200").then((r) => (r.ok ? r.json() : { docs: [] })),
-  ]);
-  const groups: LinkGroup[] = [];
-  if (pagesRes.docs?.length) {
-    groups.push({
-      label: "Pages",
-      items: pagesRes.docs.map((p: Record<string, unknown>) => ({
-        label: String(p.title ?? p.slug),
-        href: `/${p.slug}`,
-      })),
-    });
-  }
-  if (postsRes.docs?.length) {
-    groups.push({
-      label: "Posts",
-      items: postsRes.docs.map((p: Record<string, unknown>) => ({
-        label: String(p.title ?? p.slug),
-        href: `/blog/${p.slug}`,
-      })),
-    });
-  }
-  return groups;
-}
-
 export function LinkDialog({
   open,
   onOpenChange,
@@ -105,7 +72,7 @@ export function LinkDialog({
   onLinkTypeChange,
   linkUrl,
   onLinkUrlChange,
-  linkGroups,
+  linkOptions,
   isEditing,
   onApply,
   onRemove,
@@ -116,19 +83,12 @@ export function LinkDialog({
   onLinkTypeChange: (type: "internal" | "external") => void;
   linkUrl: string;
   onLinkUrlChange: (url: string) => void;
-  linkGroups: Array<{ label: string; items: Array<{ label: string; href: string }> }>;
+  linkOptions: LinkableCollection[];
   isEditing: boolean;
   onApply: () => void;
   onRemove: () => void;
 }) {
-  const [comboOpen, setComboOpen] = useState(false);
-  const selectedLabel = (() => {
-    for (const group of linkGroups) {
-      const found = group.items.find((item) => item.href === linkUrl);
-      if (found) return found.label;
-    }
-    return "";
-  })();
+  const [picked, setPicked] = useState<{ href: string; title: string } | null>(null);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -186,49 +146,15 @@ export function LinkDialog({
           ) : (
             <div className="grid gap-2">
               <Label>Page</Label>
-              <Popover open={comboOpen} onOpenChange={setComboOpen}>
-                <PopoverTrigger asChild>
-                  <Button
-                    variant="outline"
-                    role="combobox"
-                    aria-expanded={comboOpen}
-                    size="lg"
-                    className="border-input bg-field hover:bg-muted dark:hover:bg-input/40 w-full justify-between text-sm font-normal"
-                  >
-                    <span className={cn("truncate", !selectedLabel && "text-muted-foreground")}>
-                      {selectedLabel || "Search documents..."}
-                    </span>
-                    <ChevronsUpDown className="ml-2 size-4 shrink-0 opacity-50" />
-                  </Button>
-                </PopoverTrigger>
-                <PopoverContent className="w-(--radix-popover-trigger-width) p-0" align="start">
-                  <Command>
-                    <CommandInput placeholder="Search documents..." />
-                    <CommandList>
-                      <CommandEmpty>No documents found.</CommandEmpty>
-                      {linkGroups.map((group) => (
-                        <CommandGroup key={group.label} heading={group.label}>
-                          {group.items.map((item) => (
-                            <CommandItem
-                              key={item.href}
-                              value={`${item.label} ${item.href}`}
-                              onSelect={() => {
-                                onLinkUrlChange(item.href === linkUrl ? "" : item.href);
-                                setComboOpen(false);
-                              }}
-                            >
-                              <Check
-                                className={cn("ml-1 size-4", linkUrl === item.href ? "opacity-100" : "opacity-0")}
-                              />
-                              {item.label}
-                            </CommandItem>
-                          ))}
-                        </CommandGroup>
-                      ))}
-                    </CommandList>
-                  </Command>
-                </PopoverContent>
-              </Popover>
+              <InternalLinkPicker
+                editHref={linkUrl}
+                editTitle={picked?.href === linkUrl ? picked.title : undefined}
+                collections={linkOptions}
+                onSelect={(item) => {
+                  onLinkUrlChange(item.href);
+                  setPicked({ href: item.href, title: item.label });
+                }}
+              />
             </div>
           )}
         </div>
@@ -259,18 +185,16 @@ type Props = {
   initialValue?: string;
   rows?: number;
   onChange?: (value: string) => void;
+  linkOptions?: LinkableCollection[];
 };
 
-export default function RichTextEditor({ name, initialValue, rows = 10, onChange }: Props) {
+export default function RichTextEditor({ name, initialValue, rows = 10, onChange, linkOptions = [] }: Props) {
   const hiddenRef = useRef<HTMLInputElement>(null);
   const previewChannelRef = useRef<BroadcastChannel | null>(null);
   const [imageBrowseOpen, setImageBrowseOpen] = useState(false);
   const [linkDialogOpen, setLinkDialogOpen] = useState(false);
   const [linkType, setLinkType] = useState<"internal" | "external">("internal");
   const [linkUrl, setLinkUrl] = useState("");
-  const [linkGroups, setLinkGroups] = useState<Array<{ label: string; items: Array<{ label: string; href: string }> }>>(
-    [],
-  );
 
   const [markdownMode, setMarkdownMode] = useState(false);
   const [markdownText, setMarkdownText] = useState("");
@@ -479,34 +403,6 @@ export default function RichTextEditor({ name, initialValue, rows = 10, onChange
             setLinkUrl(href);
             const isExternal = href.startsWith("http://") || href.startsWith("https://");
             setLinkType(href && !isExternal ? "internal" : href ? "external" : "internal");
-            // Fetch internal pages for the picker
-            if (linkGroups.length === 0) {
-              Promise.all([
-                fetch("/api/cms/pages?status=published&limit=200").then((r) => (r.ok ? r.json() : { docs: [] })),
-                fetch("/api/cms/posts?status=published&limit=200").then((r) => (r.ok ? r.json() : { docs: [] })),
-              ]).then(([pagesRes, postsRes]) => {
-                const groups: typeof linkGroups = [];
-                if (pagesRes.docs?.length) {
-                  groups.push({
-                    label: "Pages",
-                    items: pagesRes.docs.map((p: Record<string, unknown>) => ({
-                      label: String(p.title ?? p.slug),
-                      href: `/${p.slug}`,
-                    })),
-                  });
-                }
-                if (postsRes.docs?.length) {
-                  groups.push({
-                    label: "Posts",
-                    items: postsRes.docs.map((p: Record<string, unknown>) => ({
-                      label: String(p.title ?? p.slug),
-                      href: `/blog/${p.slug}`,
-                    })),
-                  });
-                }
-                setLinkGroups(groups);
-              });
-            }
             setLinkDialogOpen(true);
           }}
           active={editor?.isActive("link")}
@@ -602,7 +498,7 @@ export default function RichTextEditor({ name, initialValue, rows = 10, onChange
         onLinkTypeChange={setLinkType}
         linkUrl={linkUrl}
         onLinkUrlChange={setLinkUrl}
-        linkGroups={linkGroups}
+        linkOptions={linkOptions}
         isEditing={!!editor?.isActive("link")}
         onApply={() => {
           if (linkUrl) {

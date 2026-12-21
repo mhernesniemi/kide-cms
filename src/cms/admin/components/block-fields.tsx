@@ -359,6 +359,7 @@ export function SubFieldControl({
           name={fieldId}
           initialValue={typeof value === "string" ? strValue : JSON.stringify(value ?? "")}
           rows={meta.admin?.rows ?? 8}
+          linkOptions={linkOptions}
           onChange={(v) => {
             try {
               onChange(JSON.parse(v));

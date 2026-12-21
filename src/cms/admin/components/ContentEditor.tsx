@@ -31,7 +31,7 @@ import { toggleHeading } from "../lib/editor-commands";
 import { openPreviewChannel } from "../lib/preview-channel";
 import SharedSectionEditSheet from "./SharedSectionEditSheet";
 import { useSharedSection } from "../lib/use-shared-section";
-import { LinkDialog, fetchLinkGroups, type LinkGroup } from "./RichTextEditor";
+import { LinkDialog } from "./RichTextEditor";
 import { cmsNodeToTiptap, tiptapNodeToCms, starterKitOptions, type CmsNode } from "./richtext-tiptap";
 import { SubField, humanize, type BlockTypesMeta, type SubFieldMeta } from "./block-fields";
 import type { LinkableCollection } from "./InternalLinkPicker";
@@ -432,7 +432,6 @@ export default function ContentEditor({
   const [imageBrowseOpen, setImageBrowseOpen] = useState(false);
   const [linkType, setLinkType] = useState<"internal" | "external">("internal");
   const [linkUrl, setLinkUrl] = useState("");
-  const [linkGroups, setLinkGroups] = useState<LinkGroup[]>([]);
 
   const [cmsJson, setCmsJson] = useState<string>(() => {
     if (!initialValue) return JSON.stringify({ type: "root", children: [] });
@@ -622,7 +621,6 @@ export default function ContentEditor({
     setLinkUrl(href);
     const isExternal = href.startsWith("http://") || href.startsWith("https://");
     setLinkType(href && !isExternal ? "internal" : href ? "external" : "internal");
-    if (linkGroups.length === 0) fetchLinkGroups().then(setLinkGroups);
     setLinkDialogOpen(true);
   };
 
@@ -751,7 +749,7 @@ export default function ContentEditor({
         onLinkTypeChange={setLinkType}
         linkUrl={linkUrl}
         onLinkUrlChange={setLinkUrl}
-        linkGroups={linkGroups}
+        linkOptions={linkOptions}
         isEditing={!!editor?.isActive("link")}
         onApply={() => {
           if (linkUrl) {

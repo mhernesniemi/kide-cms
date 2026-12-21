@@ -379,7 +379,7 @@ export function FieldControl(props: FieldControlProps) {
             <Island
               name="RichTextEditor"
               component={RichTextEditor}
-              props={{ name, initialValue: value ? JSON.stringify(value) : "", rows }}
+              props={{ name, initialValue: value ? JSON.stringify(value) : "", rows, linkOptions: linkableCollections }}
             />
           )}
 

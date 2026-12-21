@@ -66,6 +66,11 @@ const parseJsonQuery = (value: string | null) => {
   }
 };
 
+const unknownCollection = (slug: string) =>
+  config.collections.some((entry) => entry.slug === slug)
+    ? null
+    : Response.json({ error: `Unknown collection "${slug}".` }, { status: 404 });
+
 const getCollection = (slug: string) => {
   const collection = config.collections.find((entry) => entry.slug === slug);
   if (!collection) {
@@ -281,6 +286,8 @@ export const GET: CmsRoute = async ({ params, url, locals }) => {
   if (!collectionSlug) {
     return Response.json({ error: "Collection is required." }, { status: 400 });
   }
+  const unknown = unknownCollection(collectionSlug);
+  if (unknown) return unknown;
 
   const ctx = getRuntimeContext(locals);
   const pathSegments = getSegments(params.path);
@@ -366,6 +373,8 @@ export const POST: CmsRoute = async ({ params, request, locals, cache }) => {
   if (!collectionSlug) {
     return Response.json({ error: "Collection is required." }, { status: 400 });
   }
+  const unknown = unknownCollection(collectionSlug);
+  if (unknown) return unknown;
 
   const ctx = getRuntimeContext(locals, cache);
   const pathSegments = getSegments(params.path);
@@ -460,6 +469,8 @@ export const PATCH: CmsRoute = async ({ params, request, locals, cache }) => {
   if (!collectionSlug) {
     return Response.json({ error: "Collection is required." }, { status: 400 });
   }
+  const unknown = unknownCollection(collectionSlug);
+  if (unknown) return unknown;
 
   const ctx = getRuntimeContext(locals, cache);
   const pathSegments = getSegments(params.path);
@@ -478,6 +489,8 @@ export const DELETE: CmsRoute = async ({ params, locals, cache }) => {
   if (!collectionSlug) {
     return new Response(null, { status: 400 });
   }
+  const unknown = unknownCollection(collectionSlug);
+  if (unknown) return unknown;
 
   const ctx = getRuntimeContext(locals, cache);
   const pathSegments = getSegments(params.path);
