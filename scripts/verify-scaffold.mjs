@@ -3,8 +3,7 @@
 // committed ref and a freshly packed @kidecms/core, then runs `pnpm dev` like a new user and
 // fails on the first bad response or any logged error. Run: pnpm verify:scaffold
 // Narrow with --starter=blank|<name> --target=local|cloudflare.
-// --database=postgres scaffolds PostgreSQL projects instead: they need a Postgres server at
-// localhost:5432 (user, password and database "kide", as in adapters/postgres/compose.yaml) or at CMS_DATABASE_URL.
+// --database=postgres scaffolds PostgreSQL projects instead; they start their own Postgres with Docker.
 // KIDE_SCAFFOLDER=/path/to/create-kide-app/index.js tests an unpublished scaffolder.
 import { execFileSync, execSync } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
@@ -61,6 +60,13 @@ const scaffolder = process.env.KIDE_SCAFFOLDER
   : ["pnpm", ["dlx", "create-kide-app@latest"]];
 
 const failures = [];
+
+// A Postgres scaffold starts its compose container, which outlives the project directory.
+const stopDatabase = (project) => {
+  if (existsSync(path.join(project, "compose.yaml"))) {
+    execSync("docker compose down -v", { cwd: project, stdio: "ignore" });
+  }
+};
 let port = 4400;
 
 for (const { starter, target, database } of combos) {
@@ -127,10 +133,12 @@ for (const { starter, target, database } of combos) {
     if (errors.length > 0) throw new Error(`dev server logged errors:\n${errors.join("\n").slice(0, 4000)}`);
 
     console.log(`[scaffold-verify] ✓ ${label}`);
+    stopDatabase(project);
     rmSync(project, { recursive: true, force: true });
   } catch (error) {
     console.error(`[scaffold-verify] ✗ ${label}: ${error.message}`);
     if (logs) console.error(`--- dev server logs ---\n${logs.slice(-6000)}`);
+    stopDatabase(project);
     console.error(`(project kept at ${project})`);
     failures.push(label);
   }

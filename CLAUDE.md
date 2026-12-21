@@ -67,7 +67,7 @@ pnpm verify:package   # assemble a package-mode project from HEAD, build+boot it
 node scripts/verify-postgres.mjs   # package-mode Postgres project (adapters/postgres) on a real server: push, migrate, build, boot, requests
                       # uses KIDE_VERIFY_POSTGRES_URL, else a throwaway docker postgres:17 container
 pnpm verify:starters  # assemble each starters/* overlay, check+seed+build it
-node scripts/verify-scaffold.mjs   # real create-kide-app for every starter × target (--database=postgres needs Postgres on :5432 or CMS_DATABASE_URL), then `pnpm dev` + first request
+node scripts/verify-scaffold.mjs   # real create-kide-app for every starter × target (--database=postgres needs Docker), then `pnpm dev` + first request
                                   # flags: --starter= --target= --database=  env: KIDE_SCAFFOLDER=<local index.js>
 node scripts/verify-sveltekit.mjs  # assemble the SvelteKit target (adapters/sveltekit), check+build+boot it, drive real requests
                                   # flags: --starter=marketing  --target=cloudflare  --mode=package
