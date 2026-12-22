@@ -25,6 +25,7 @@ const articles = defineCollection({
     author: fields.relation({ collection: "writers" }),
     related: fields.relation({ collection: "articles", hasMany: true, maxItems: 4 }),
     tags: fields.array({ of: fields.text(), maxItems: 8 }),
+    moods: fields.array({ of: fields.select({ options: ["calm", "bold"] }) }),
     meta: fields.json(),
     article: fields.content({
       blocks: {
@@ -168,6 +169,37 @@ describe("generate", () => {
       expect(api).toMatchSnapshot();
     });
   });
+});
+
+describe("field types", () => {
+  it("types an array of select options as an array of the union", async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "kide-generator-test-"));
+    try {
+      await generate(config, { outputDir: dir });
+      expect(readFileSync(path.join(dir, "types.ts"), "utf-8")).toContain('moods?: Array<"calm" | "bold">;');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it.each(["status", "locale", "availability"])(
+    "rejects a field named %s, which findOne reads as an option",
+    async (name) => {
+      const listings = defineCollection({
+        slug: "listings",
+        labels: { singular: "Listing", plural: "Listings" },
+        fields: { [name]: fields.text() },
+      });
+      const dir = mkdtempSync(path.join(tmpdir(), "kide-generator-test-"));
+      try {
+        await expect(generate(defineConfig({ collections: [listings] }), { outputDir: dir })).rejects.toThrow(
+          `"listings.${name}" uses a reserved name`,
+        );
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    },
+  );
 });
 
 describe("admin auth tables", () => {

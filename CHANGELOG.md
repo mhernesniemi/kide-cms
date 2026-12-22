@@ -20,8 +20,13 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versions are git tags
   whose own index names would collide (`auth_verifications_identifier_idx`, `pages_updated_idx`). `cms:push` renames
   them; projects with committed migrations run `pnpm db:generate` once.
 
+- **Breaking:** a field named `status`, `locale` or `availability` is rejected at generate time. `findOne()` reads
+  those keys as options, so such a field could never be filtered on. Rename the field.
+
 ### Fixed
 
+- An array of select options is typed `Array<"a" | "b">`; it was `"a" | "b"[]`, which TypeScript reads as `"a"` or
+  an array of `"b"`.
 - The SvelteKit hook type-checks on SvelteKit 2 as well as 3.
 - Kide's API routes no longer depend on the host app's `App.Locals` type.
 

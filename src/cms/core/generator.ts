@@ -514,7 +514,7 @@ const typeForField = (field: FieldConfig): string => {
   if (field.type === "boolean") return "boolean";
   if (field.type === "select") return field.options.map((option) => JSON.stringify(option)).join(" | ");
   if (field.type === "relation") return field.hasMany ? "string[]" : "string";
-  if (field.type === "array") return `${typeForField(field.of)}[]`;
+  if (field.type === "array") return `Array<${typeForField(field.of)}>`;
   if (field.type === "richText") return "RichTextDocument";
   if (field.type === "content") return "ContentDocument";
   if (field.type === "json") return "Record<string, unknown>";
@@ -674,7 +674,23 @@ const writeFileAtomic = async (filePath: string, content: string) => {
   await rename(tmpPath, filePath);
 };
 
+// findOne() reads these keys as options, so a field with the same name could never be filtered on.
+const RESERVED_FIELD_NAMES = ["status", "locale", "availability"];
+
+const assertNoReservedFields = (config: CMSConfig) => {
+  for (const collection of config.collections) {
+    for (const name of Object.keys(collection.fields)) {
+      if (RESERVED_FIELD_NAMES.includes(name)) {
+        throw new Error(
+          `[kide] Field "${collection.slug}.${name}" uses a reserved name: findOne() reads "${name}" as an option. Rename the field.`,
+        );
+      }
+    }
+  }
+};
+
 export const generate = async (config: CMSConfig, options: GeneratorOptions) => {
+  assertNoReservedFields(config);
   const outputDir = options.outputDir;
   const coreImportPath = options.coreImportPath ?? "../core";
   const runtimeImportPath = options.runtimeImportPath ?? "../runtime";

@@ -95,6 +95,7 @@ export const cmsArticles = sqliteTable("cms_articles", {
   author: text("author"),
   related: text("related"),
   tags: text("tags"),
+  moods: text("moods"),
   meta: text("meta"),
   article: text("article"),
   sections: text("sections"),
@@ -297,7 +298,8 @@ export type ArticlesInput = {
   cover?: string;
   author?: string;
   related?: string[];
-  tags?: string[];
+  tags?: Array<string>;
+  moods?: Array<"calm" | "bold">;
   meta?: Record<string, unknown>;
   article?: ContentDocument;
   sections?: Array<{ type: "hero"; heading: string; image?: string; } | { type: "quote"; text?: string; attribution?: string; } | { type: "__shared"; ref: string; title?: string; blockType?: string }>;
@@ -366,6 +368,7 @@ export const ArticlesCreateSchema = z.object({
   author: z.string().optional(),
   related: z.array(z.string()).max(4).optional(),
   tags: z.array(z.string()).max(8).optional(),
+  moods: z.array(z.enum(["calm", "bold"])).optional(),
   meta: z.record(z.unknown()).optional(),
   article: z.object({ type: z.literal('root'), children: z.array(z.any()) }).optional(),
   sections: z.array(z.discriminatedUnion("type", [
@@ -387,6 +390,7 @@ export const ArticlesUpdateSchema = z.object({
   author: z.string().optional(),
   related: z.array(z.string()).max(4).optional(),
   tags: z.array(z.string()).max(8).optional(),
+  moods: z.array(z.enum(["calm", "bold"])).optional(),
   meta: z.record(z.unknown()).optional(),
   article: z.object({ type: z.literal('root'), children: z.array(z.any()) }).optional(),
   sections: z.array(z.discriminatedUnion("type", [
