@@ -311,9 +311,7 @@ export function buildShell(layout: AdminLayoutData, options: ShellOptions = {}):
     .sort((a, b) => groupWeightFor(a) - groupWeightFor(b) || a.localeCompare(b))
     .map((group) => {
       const items = navItems.filter((item) => item.group === group).map(({ weight: _w, group: _g, ...item }) => item);
-      const active = items.some((item) => item.active);
-      const collapsed = !active && !["Content", "Library", "Team", "Custom"].includes(group);
-      return { group, items, active, collapsed };
+      return { group, items, active: items.some((item) => item.active) };
     })
     .filter((entry) => entry.items.length > 0);
 

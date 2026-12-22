@@ -43,7 +43,8 @@ export const SIDEBAR_SCRIPT = `(function () {
     "toggle",
     function (e) {
       var el = e.target instanceof HTMLDetailsElement ? e.target : null;
-      if (!el || !el.matches("details[data-nav-group]")) return;
+      // The active group is held open, so its toggles are not the user's choice.
+      if (!el || !el.matches("details[data-nav-group]") || el.getAttribute("data-active") === "true") return;
       var group = el.getAttribute("data-nav-group");
       if (!group) return;
       localStorage.setItem(prefix + group, el.open ? "open" : "closed");
@@ -88,7 +89,7 @@ export type ShellData = {
   toastStatus: "success" | "error" | null;
   toastMessage: string;
   embed: boolean;
-  navGroups: Array<{ group: string; items: NavItem[]; active: boolean; collapsed: boolean }>;
+  navGroups: Array<{ group: string; items: NavItem[]; active: boolean }>;
 };
 
 const noSubscribe = () => () => {};
@@ -142,13 +143,13 @@ export function AdminShell({
 
   const renderNav = (mobile: boolean) => (
     <nav className="flex-1 space-y-2 overflow-y-auto px-3 py-3">
-      {navGroups.map(({ group, items, active, collapsed }, index) => (
+      {navGroups.map(({ group, items, active }, index) => (
         <details
           key={group}
           className="group/nav-section space-y-1"
           data-nav-group={group}
           data-active={active ? "true" : "false"}
-          open={active || (groupChoices[index] ? groupChoices[index] === "open" : !collapsed)}
+          open={active || groupChoices[index] !== "closed"}
         >
           <summary
             className={cn(

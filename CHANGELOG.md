@@ -9,6 +9,10 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versions are git tags
 
 ## [Unreleased]
 
+### Changed
+
+- Every sidebar group starts open; a group the user collapses stays collapsed, also after visiting one of its pages.
+
 ## [0.47.2] - 2026-12-22
 
 ### Added
