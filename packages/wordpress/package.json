@@ -22,10 +22,10 @@
     "PLAYBOOK.md"
   ],
   "dependencies": {
-    "@wordpress/autop": "5.1.0",
-    "@wordpress/block-serialization-default-parser": "6.1.0",
-    "@wordpress/shortcode": "5.1.0",
-    "tsx": "^4.23.15"
+    "@wordpress/autop": "5.4.1",
+    "@wordpress/block-serialization-default-parser": "6.4.1",
+    "@wordpress/shortcode": "5.4.1",
+    "tsx": "^4.23.16"
   },
   "peerDependencies": {
     "@kidecms/core": ">=0.41.0",
