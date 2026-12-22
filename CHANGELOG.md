@@ -9,6 +9,8 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versions are git tags
 
 ## [Unreleased]
 
+## [0.47.1] - 2026-12-22
+
 ### Added
 
 - Admin UI components for project views and fields: `import { Button } from "@kidecms/core/ui/button"` (also badge,
