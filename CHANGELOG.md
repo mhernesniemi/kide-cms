@@ -9,6 +9,10 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versions are git tags
 
 ## [Unreleased]
 
+### Fixed
+
+- Sidebar groups keep their open or closed state across admin navigation, and the Custom group starts open.
+
 ## [0.47.1] - 2026-12-22
 
 ### Added

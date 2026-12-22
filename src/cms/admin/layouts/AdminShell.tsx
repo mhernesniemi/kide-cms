@@ -23,6 +23,13 @@ import { Toast } from "../components/Toast";
 import { cn } from "../lib/utils";
 import { Island } from "../render/island";
 
+// Shared with SIDEBAR_SCRIPT, which records each toggle before React reads it back here.
+const GROUP_PREFIX = "cms-sidebar-group:";
+const subscribeToGroupToggles = (onChange: () => void) => {
+  document.addEventListener("toggle", onChange, true);
+  return () => document.removeEventListener("toggle", onChange, true);
+};
+
 export const NAV_ICONS = {
   clock: Clock,
   fileText: FileText,
@@ -101,16 +108,21 @@ export function AdminShell({
   children?: ReactNode;
 }) {
   const { user, toastStatus, toastMessage, embed, navGroups } = shell;
+  const groupChoices = useSyncExternalStore(
+    subscribeToGroupToggles,
+    () => navGroups.map(({ group }) => localStorage.getItem(GROUP_PREFIX + group) ?? "").join("|"),
+    () => "",
+  ).split("|");
 
   const renderNav = (mobile: boolean) => (
     <nav className="flex-1 space-y-2 overflow-y-auto px-3 py-3">
-      {navGroups.map(({ group, items, active, collapsed }) => (
+      {navGroups.map(({ group, items, active, collapsed }, index) => (
         <details
           key={group}
           className="group/nav-section space-y-1"
           data-nav-group={group}
           data-active={active ? "true" : "false"}
-          open={!collapsed}
+          open={active || (groupChoices[index] ? groupChoices[index] === "open" : !collapsed)}
         >
           <summary
             className={cn(

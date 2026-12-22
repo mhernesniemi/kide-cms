@@ -338,7 +338,7 @@ export function buildShell(layout: AdminLayoutData, options: ShellOptions = {}):
     .map((group) => {
       const items = navItems.filter((item) => item.group === group).map(({ weight: _w, group: _g, ...item }) => item);
       const active = items.some((item) => item.active);
-      const collapsed = !active && !["Content", "Library", "Team"].includes(group);
+      const collapsed = !active && !["Content", "Library", "Team", "Custom"].includes(group);
       return { group, items, active, collapsed };
     })
     .filter((entry) => entry.items.length > 0);
