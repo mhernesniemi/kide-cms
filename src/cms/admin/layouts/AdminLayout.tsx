@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { cms } from "virtual:kide/api";
 import config from "virtual:kide/config";
 import { collaboration } from "virtual:kide/runtime";
+import { customViews } from "virtual:kide/custom-views-server";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { icons as lucideIcons } from "lucide-react";
@@ -35,6 +36,7 @@ import { AdminAssets } from "../render/page";
 import { isApprover, resolveCollaboration } from "../../core";
 import type { CmsContext } from "../../routes/context";
 import { ADMIN_FAVICON } from "./favicon";
+import { createCustomViews } from "../lib/custom-views";
 
 const TZ_SCRIPT = `if (!document.cookie.includes("tz="))
   document.cookie = "tz=" + Intl.DateTimeFormat().resolvedOptions().timeZone + ";path=/;max-age=31536000";`;
@@ -216,9 +218,15 @@ export type ShellOptions = {
   customNav?: Array<{ label: string; href: string; icon?: string; weight?: number }>;
 };
 
+const customViewsNav = createCustomViews(
+  customViews,
+  config.collections.map((c) => c.slug),
+).nav;
+
 /** Everything the chrome renders, as plain data: the browser renders it on navigation too. */
 export function buildShell(layout: AdminLayoutData, options: ShellOptions = {}): ShellData {
-  const { collections = [], activeCollection = null, embed = false, customNav = [] } = options;
+  const { collections = [], activeCollection = null, embed = false } = options;
+  const customNav = [...customViewsNav(layout.user), ...(options.customNav ?? config.admin?.nav ?? [])];
   const { user, toastStatus, toastMessage, hasNeedsYou, needsYouCount, unreadSubmissions, currentPath } = layout;
   const librarySlugs = new Set(["shared-sections", "taxonomies", "menus", "forms", "authors"]);
   const pinnedIcons: Record<string, NavItem["icon"]> = {

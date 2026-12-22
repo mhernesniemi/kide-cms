@@ -26,7 +26,6 @@ const custom = createCustomViews(
   customViews,
   config.collections.map((c) => c.slug),
 );
-const customNav = (user: CmsContext["locals"]["user"]) => [...custom.nav(user), ...(config.admin?.nav ?? [])];
 
 const views: Partial<Record<ViewKind, React.ComponentType<any>>> = {
   recent: RecentView,
@@ -58,7 +57,6 @@ const load = async (context: CmsContext): Promise<AppPayload | Response> => {
         collections: accessibleCollections,
         activeCollection: null,
         embed: isEmbed,
-        customNav: customNav(user),
       }),
       view: custom.allowed(customView, user)
         ? { kind: "custom", name: customView, data: await custom.load(customView, context) }
@@ -122,7 +120,6 @@ const load = async (context: CmsContext): Promise<AppPayload | Response> => {
       collections: accessibleCollections,
       activeCollection,
       embed: isEmbed,
-      customNav: customNav(user),
     }),
     view,
   };

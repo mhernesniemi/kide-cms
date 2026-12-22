@@ -15,7 +15,6 @@ const load = async (context: CmsContext): Promise<AppPayload | Response> => {
     shell: await loadShell(context, {
       collections: config.collections.filter((c) => canRead(config, context.locals.user, c.slug)),
       activeCollection: "assets",
-      customNav: config.admin?.nav,
     }),
     view: { kind: "assets", data },
   };
