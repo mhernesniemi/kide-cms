@@ -9,6 +9,8 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versions are git tags
 
 ## [Unreleased]
 
+## [0.46.0] - 2026-12-22
+
 ### Removed
 
 - **Breaking:** `cms:upgrade` and `cms:restore`, deprecated in 0.45. Ejected projects merge upstream changes by diffing
