@@ -23,8 +23,34 @@ import { Toast } from "../components/Toast";
 import { cn } from "../lib/utils";
 import { Island } from "../render/island";
 
-// Shared with SIDEBAR_SCRIPT, which records each toggle before React reads it back here.
 const GROUP_PREFIX = "cms-sidebar-group:";
+
+// Runs before hydration so groups open without a flash, and records each toggle before React reads it back.
+export const SIDEBAR_SCRIPT = `(function () {
+  var prefix = "${GROUP_PREFIX}";
+  document.querySelectorAll("details[data-nav-group]").forEach(function (el) {
+    var group = el.getAttribute("data-nav-group");
+    if (!group) return;
+    if (el.getAttribute("data-active") === "true") {
+      el.open = true;
+      return;
+    }
+    var stored = localStorage.getItem(prefix + group);
+    if (stored === "open") el.open = true;
+    if (stored === "closed") el.open = false;
+  });
+  document.addEventListener(
+    "toggle",
+    function (e) {
+      var el = e.target instanceof HTMLDetailsElement ? e.target : null;
+      if (!el || !el.matches("details[data-nav-group]")) return;
+      var group = el.getAttribute("data-nav-group");
+      if (!group) return;
+      localStorage.setItem(prefix + group, el.open ? "open" : "closed");
+    },
+    true,
+  );
+})();`;
 const subscribeToGroupToggles = (onChange: () => void) => {
   document.addEventListener("toggle", onChange, true);
   return () => document.removeEventListener("toggle", onChange, true);

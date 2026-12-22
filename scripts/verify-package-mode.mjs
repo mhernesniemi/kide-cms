@@ -269,6 +269,10 @@ async function bootAndProbe(project) {
     for (const page of ["/admin/assets", "/admin/account"]) {
       const html = await safeText(await fetch(`${base}${page}`, { headers: { cookie } }));
       assert(html.includes('href="/admin/ops-check"'), `GET ${page} lacks the project view's sidebar entry`);
+      assert(
+        /<details[^>]*data-nav-group="Custom"[^>]*\sopen/.test(html),
+        `GET ${page} renders the Custom group closed`,
+      );
     }
 
     // Asset round-trip through the node storage adapter.

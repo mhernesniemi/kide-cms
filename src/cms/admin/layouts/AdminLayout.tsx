@@ -29,7 +29,7 @@ const navIcon = (name: string | undefined, fallback: NavItem["icon"] = { key: "l
   return { svg };
 };
 
-import { AdminShell, type NavItem, type ShellData } from "./AdminShell";
+import { AdminShell, SIDEBAR_SCRIPT, type NavItem, type ShellData } from "./AdminShell";
 import { eligibleCollabSlugs, loadNeedsYou } from "../lib/collaboration";
 import { canRead } from "../lib/access";
 import { AdminAssets } from "../render/page";
@@ -86,32 +86,6 @@ const HYDRATION_SCRIPT = `(function () {
   }
   if (document.readyState === "complete") schedule();
   else window.addEventListener("load", schedule, { once: true });
-})();`;
-
-const SIDEBAR_SCRIPT = `(function () {
-  var prefix = "cms-sidebar-group:";
-  document.querySelectorAll("details[data-nav-group]").forEach(function (el) {
-    var group = el.getAttribute("data-nav-group");
-    if (!group) return;
-    if (el.getAttribute("data-active") === "true") {
-      el.open = true;
-      return;
-    }
-    var stored = localStorage.getItem(prefix + group);
-    if (stored === "open") el.open = true;
-    if (stored === "closed") el.open = false;
-  });
-  document.addEventListener(
-    "toggle",
-    function (e) {
-      var el = e.target instanceof HTMLDetailsElement ? e.target : null;
-      if (!el || !el.matches("details[data-nav-group]")) return;
-      var group = el.getAttribute("data-nav-group");
-      if (!group) return;
-      localStorage.setItem(prefix + group, el.open ? "open" : "closed");
-    },
-    true,
-  );
 })();`;
 
 const SEARCH_SCRIPT = `(function () {
