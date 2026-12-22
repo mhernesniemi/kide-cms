@@ -17,6 +17,7 @@ import {
   languageName,
   resolveCollaboration,
 } from "../../core";
+import { TIMESTAMP_COLUMNS } from "../../core/date-format";
 import { canDelete, canWrite, getVisualStatus } from "../lib/access";
 import { loadRelationOptionList, loadSharedSectionUsageCounts } from "../lib/edit-data";
 
@@ -193,8 +194,7 @@ export async function loadListView(url: URL, user: AdminUser, collection: Collec
     if (column === "__usage") return `${sharedSectionUsageCounts[String(entry._id)] ?? 0} places`;
     if (column === "__page") return formatPagePath(pagePath);
     // Timestamps and any `date` field render with the admin date settings, not as raw ISO strings.
-    if (column === "_updatedAt" || column === "_createdAt" || collection.fields[column]?.type === "date")
-      return formatDate(entry[column]);
+    if (TIMESTAMP_COLUMNS.has(column) || collection.fields[column]?.type === "date") return formatDate(entry[column]);
     if (column.startsWith("_")) return String(entry[column] ?? "—");
     return formatFieldValue(collection.fields[column], entry[column], relationLabels);
   };

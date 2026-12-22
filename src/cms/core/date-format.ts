@@ -70,6 +70,8 @@ const relative = (date: Date, locale: string, now: number): string | undefined =
   return ago < HOUR ? rtf.format(-Math.floor(ago / MINUTE), "minute") : rtf.format(-Math.floor(ago / HOUR), "hour");
 };
 
+export const TIMESTAMP_COLUMNS = new Set(["_createdAt", "_updatedAt", "_publishedAt"]);
+
 export const formatDateWith = (value: unknown, settings: DateSettings, now = Date.now()): string => {
   if (!value) return "—";
   const date = new Date(String(value));

@@ -48,7 +48,7 @@ import {
   DropdownMenuTrigger,
 } from "./ui/dropdown-menu";
 import { Input } from "./ui/input";
-import { DEFAULT_DATE_SETTINGS, formatDateWith, type DateSettings } from "../../core/date-format";
+import { DEFAULT_DATE_SETTINGS, TIMESTAMP_COLUMNS, formatDateWith, type DateSettings } from "../../core/date-format";
 import { cn } from "../lib/utils";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "./ui/table";
 import { navigateTo } from "../lib/navigate";
@@ -148,7 +148,7 @@ const getVisualStatus = (d: Record<string, unknown>): string => {
 const formatRowValue = (columnKey: string, entry: Record<string, unknown>, dateSettings: DateSettings): string => {
   if (columnKey === "_status") return getVisualStatus(entry);
   if (columnKey === "__usage") return `${Number(entry.__usage ?? 0)} places`;
-  if (columnKey === "_updatedAt" || columnKey === "_createdAt") return formatDateWith(entry[columnKey], dateSettings);
+  if (TIMESTAMP_COLUMNS.has(columnKey)) return formatDateWith(entry[columnKey], dateSettings);
   return String(entry[columnKey] ?? "—");
 };
 

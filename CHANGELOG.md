@@ -9,6 +9,21 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versions are git tags
 
 ## [Unreleased]
 
+### Added
+
+- Admin UI components for project views and fields: `import { Button } from "@kidecms/core/ui/button"` (also badge,
+  card, table, input, select, dialog and the rest of `admin/components/ui`).
+
+### Fixed
+
+- Postgres migrations are tracked in `drizzle.__kide_migrations`, so a host app's own Drizzle migrations on the same
+  database no longer hide Kide's. Kide's rows in the old `drizzle.__drizzle_migrations` are carried over on the next
+  `kide migrate`.
+- Custom views stay in the sidebar on the Assets and Account pages.
+- The admin stylesheet scans the project's `src/cms`, so Tailwind classes in custom views and fields always apply.
+- `kide admin` keeps answers piped in from a script.
+- Lists show `_publishedAt` as a formatted date, not an ISO string.
+
 ## [0.47.0] - 2026-12-22
 
 ### Added
