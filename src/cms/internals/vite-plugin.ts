@@ -216,14 +216,16 @@ export function kide(options: KideViteOptions = {}): Plugin[] {
       // when deps change. For the rare case where the pre-bundle cache is genuinely
       // corrupt, run `pnpm dev:clean` to nuke and rebuild.
       optimizeDeps: {
-        // Generated under node_modules/, so the optimizer would pre-bundle it like a
-        // dependency and keep serving a stale copy after a field is added.
-        exclude: ["virtual:kide/custom-fields"],
+        // Generated under node_modules/, so the optimizer would pre-bundle them like a dependency
+        // and keep serving a stale copy of the project's fields and views after an edit.
+        exclude: ["virtual:kide/custom-fields", "virtual:kide/custom-views", "virtual:kide/custom-views-server"],
         entries: [
           packagePath("admin", "**/*.{ts,tsx}"),
           packagePath("routes", "admin/**/*.tsx"),
           path.resolve(root, generatedPath, "**/*.ts"),
           packagePath("client", "**/*.ts"),
+          path.resolve(root, "src/cms/fields/**/*.tsx"),
+          path.resolve(root, "src/cms/views/*.tsx"),
         ],
       },
     }),

@@ -9,6 +9,11 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versions are git tags
 
 ## [Unreleased]
 
+### Fixed
+
+- In development, edits to custom views show after a reload; the browser kept a pre-bundled copy until the dev
+  server restarted.
+
 ### Changed
 
 - Every sidebar group starts open; a group the user collapses stays collapsed, also after visiting one of its pages.
