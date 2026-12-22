@@ -5,8 +5,13 @@ import { loadProjectRuntime } from "./project";
 await loadProjectRuntime();
 
 const rl = createInterface({ input: process.stdin, output: process.stdout });
-const ask = (question: string): Promise<string> =>
-  new Promise((resolve) => rl.question(question, (answer) => resolve(answer.trim())));
+// The iterator buffers lines, so answers piped in before each prompt are not lost.
+const lines = rl[Symbol.asyncIterator]();
+const ask = async (question: string): Promise<string> => {
+  process.stdout.write(question);
+  const { value } = await lines.next();
+  return (value ?? "").trim();
+};
 
 async function main() {
   const name = await ask("Name: ");

@@ -114,6 +114,15 @@ try {
   await bootAndProbe(project);
   console.log("[pkg-verify] ✓ package mode builds AND serves requests without crashing");
 
+  const created = execSync("pnpm exec kide admin", {
+    cwd: project,
+    input: "Piped Admin\npiped@example.com\npiped-password-0123\n",
+    encoding: "utf8",
+  });
+  if (!created.includes('Admin user "Piped Admin" created'))
+    throw new Error(`kide admin with piped answers:\n${created}`);
+  console.log("[pkg-verify] ✓ kide admin takes piped answers");
+
   console.log("[pkg-verify] testing eject");
   verifyEject(project);
   console.log("\n[pkg-verify] ✓ package mode + eject verified");
