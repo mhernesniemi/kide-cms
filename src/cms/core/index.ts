@@ -143,7 +143,9 @@ export type CustomViewServer = {
   icon: string;
   /** Roles that may open the view and run its actions. Defaults to ["admin"]. */
   roles: string[];
-  /** Sort order within the sidebar's Custom group. */
+  /** Sidebar group: a built-in one (Content, Library, Team), a collection's, or a new one. Defaults to "Custom". */
+  group: string;
+  /** Sort order within the sidebar group. */
   weight: number;
   /** Props for the component; must be JSON-serializable. */
   load: (context: CustomViewContext) => Promise<Record<string, unknown>> | Record<string, unknown>;

@@ -226,6 +226,8 @@ export type AdminNavItem = {
   icon?: string;
   /** Sort order — lower values appear first (default: 0) */
   weight?: number;
+  /** Sidebar group (default: "Custom") */
+  group?: string;
 };
 
 export type WebhookEvent = "create" | "update" | "delete" | "publish" | "unpublish";

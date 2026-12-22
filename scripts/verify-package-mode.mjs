@@ -98,6 +98,12 @@ try {
       "",
     ].join("\n"),
   );
+  // A view placed in a built-in group instead of Custom.
+  writeFileSync(
+    path.join(project, "src/cms/views/content-check.tsx"),
+    "export default () => <h1>content-check</h1>;\n",
+  );
+  writeFileSync(path.join(project, "src/cms/views/content-check.server.ts"), 'export const group = "Content";\n');
   // Keep pnpm-lock.yaml: only the @kidecms/core dep re-resolves; everything else
   // stays pinned (mirrors how create-kide-app scaffolds from a cloned tag).
 
@@ -272,6 +278,11 @@ async function bootAndProbe(project) {
       assert(
         /<details[^>]*data-nav-group="Custom"[^>]*\sopen/.test(html),
         `GET ${page} renders the Custom group closed`,
+      );
+      const contentGroup = html.match(/<details[^>]*data-nav-group="Content"[\s\S]*?<\/details>/)?.[0] ?? "";
+      assert(
+        contentGroup.includes('href="/admin/content-check"'),
+        `GET ${page} doesn't list content-check under Content`,
       );
     }
 

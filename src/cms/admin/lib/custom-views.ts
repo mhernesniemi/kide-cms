@@ -40,6 +40,7 @@ export const createCustomViews = (views: CustomViewModules, collectionSlugs: str
         href: `/admin/${name}`,
         icon: views[name].server.icon,
         weight: views[name].server.weight,
+        group: views[name].server.group,
       }));
 
   const load = async (name: string, cms: CmsContext) => (await views[name].server.load?.(context(cms))) ?? {};

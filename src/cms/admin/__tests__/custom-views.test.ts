@@ -21,7 +21,7 @@ const views: CustomViewModules = {
       },
     },
   },
-  "data-model": { component: () => null, server: { roles: ["admin", "editor"] } },
+  "data-model": { component: () => null, server: { roles: ["admin", "editor"], group: "Content" } },
 };
 
 const context = (path: string, user: CmsContext["locals"]["user"], body?: URLSearchParams): CmsContext => {
@@ -60,7 +60,7 @@ describe("custom admin views", () => {
 
   it("lists only the views a user may open, labelled", () => {
     expect(custom.nav(editor)).toEqual([
-      { label: "Data model", href: "/admin/data-model", icon: undefined, weight: undefined },
+      { label: "Data model", href: "/admin/data-model", icon: undefined, weight: undefined, group: "Content" },
     ]);
     expect(custom.nav(admin).map((item) => item.label)).toEqual(["Operations", "Data model"]);
   });

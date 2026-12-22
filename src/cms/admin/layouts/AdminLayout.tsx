@@ -189,7 +189,7 @@ export type ShellOptions = {
   collections?: CollectionNavEntry[];
   activeCollection?: string | null;
   embed?: boolean;
-  customNav?: Array<{ label: string; href: string; icon?: string; weight?: number }>;
+  customNav?: Array<{ label: string; href: string; icon?: string; weight?: number; group?: string }>;
 };
 
 const customViewsNav = createCustomViews(
@@ -299,7 +299,7 @@ export function buildShell(layout: AdminLayoutData, options: ShellOptions = {}):
       icon: navIcon(item.icon),
       active: currentPath === item.href || currentPath.startsWith(item.href + "/"),
       weight: item.weight ?? 50,
-      group: "Custom",
+      group: item.group ?? "Custom",
     });
   }
 
