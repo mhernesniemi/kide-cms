@@ -9,11 +9,18 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versions are git tags
 
 ## [Unreleased]
 
+## [0.47.0] - 2026-12-22
+
 ### Added
 
 - Custom admin views: `src/cms/views/<name>.tsx` renders at `/admin/<name>` inside the admin, with a sidebar entry. An
   optional `<name>.server.ts` exports `load` for its props, `actions` for `<form method="post" action="?/name">`, and
   `roles`, `label`, `icon` and `weight`.
+
+### Changed
+
+- Dependencies updated within their major versions: Astro 7.5, Better Auth 1.7.31, Tiptap 3.35, SvelteKit 3.6, Svelte
+  5.63 and Vite 8.4, among others.
 
 ## [0.46.0] - 2026-12-22
 
