@@ -9,6 +9,13 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versions are git tags
 
 ## [Unreleased]
 
+## [0.47.2] - 2026-12-22
+
+### Added
+
+- Custom views (`export const group` in `<name>.server.ts`) and `admin.nav` items (`group`) choose their sidebar group:
+  a built-in one, a collection's or a new one. They default to Custom.
+
 ### Fixed
 
 - Sidebar groups keep their open or closed state across admin navigation, and the Custom group starts open.
