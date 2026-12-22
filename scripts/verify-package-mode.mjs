@@ -71,7 +71,7 @@ try {
       "export default function OpsCheck({ who }: { who: string }) {",
       "  return (",
       '    <form method="post" action="?/ping" data-kide-submit>',
-      "      <h1>ops-view-ok for {who}</h1>",
+      '      <h1 className="tracking-[0.37em]">ops-view-ok for {who}</h1>',
       '      <input type="hidden" name="echo" value="pong" />',
       '      <button type="submit">Ping</button>',
       "    </form>",
@@ -247,6 +247,11 @@ async function bootAndProbe(project) {
       redirect: "manual",
     });
     assert(anonymous.status !== 303 || !anonymous.headers.get("location")?.includes("_toast"), "anonymous action ran");
+    const stylesheets = [...viewHtml.matchAll(/<link rel="stylesheet" href="([^"]+)"/g)].map((m) => m[1]);
+    const css = (await Promise.all(stylesheets.map((href) => fetch(new URL(href, base)).then((r) => r.text())))).join(
+      "",
+    );
+    assert(css.includes(".37em"), `admin CSS lacks the project view's Tailwind class (${stylesheets.join(", ")})`);
     for (const page of ["/admin/assets", "/admin/account"]) {
       const html = await safeText(await fetch(`${base}${page}`, { headers: { cookie } }));
       assert(html.includes('href="/admin/ops-check"'), `GET ${page} lacks the project view's sidebar entry`);

@@ -60,6 +60,8 @@ function writeAdminCss(root: string, generatedDir: string) {
     [
       `@source "${adminDir}";`,
       `@source "${packagePath("routes")}";`,
+      // Project views, fields and whatever they import from the project's src/cms.
+      `@source "${path.resolve(root, "src/cms")}";`,
       `@import "${path.join(adminDir, "admin-base.css")}";`,
       // tw-animate-css is CSS-only (exports only a "style" condition), so Node resolution can't reach it.
       `@import "${resolvePackageFile("tw-animate-css", "dist/tw-animate.css")}";`,
