@@ -1072,6 +1072,8 @@ export const createCms = (config: CMSConfig) => {
 
       async findOne(
         filter: Record<string, unknown> & {
+          // Reaches fields named like the options below, e.g. a `status` field.
+          where?: Record<string, unknown>;
           locale?: string;
           availability?: FindOptions["availability"];
           status?: FindOptions["status"];
@@ -1080,7 +1082,10 @@ export const createCms = (config: CMSConfig) => {
       ) {
         const docs = await this.find(
           {
-            where: pick(filter, Object.keys(collection.fields).concat(["_id", "_status", "slug", "_sourceLocale"])),
+            where: {
+              ...pick(filter, Object.keys(collection.fields).concat(["_id", "_status", "slug", "_sourceLocale"])),
+              ...filter.where,
+            },
             locale: filter.locale,
             availability: filter.availability,
             status: filter.status,

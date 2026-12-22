@@ -25,7 +25,7 @@ export type CmsContext = {
 export const cms = createCms(config) as {
   articles: {
     find(options?: import("../core").FindOptions, context?: CmsContext): Promise<ArticlesDocument[]>;
-    findOne(filter: Record<string, unknown> & { locale?: string; status?: "draft" | "published" | "scheduled" | "any" }, context?: CmsContext): Promise<ArticlesDocument | null>;
+    findOne(filter: Record<string, unknown> & { where?: Record<string, unknown>; locale?: string; status?: "draft" | "published" | "scheduled" | "any" }, context?: CmsContext): Promise<ArticlesDocument | null>;
     findById(id: string, options?: { locale?: string; status?: "draft" | "published" | "scheduled" | "any" }, context?: CmsContext): Promise<ArticlesDocument | null>;
     create(data: ArticlesInput, context?: CmsContext): Promise<ArticlesDocument>;
     createMany(items: ArticlesInput[], context?: CmsContext): Promise<ArticlesDocument[]>;
@@ -49,7 +49,7 @@ export const cms = createCms(config) as {
   };
   writers: {
     find(options?: import("../core").FindOptions, context?: CmsContext): Promise<WritersDocument[]>;
-    findOne(filter: Record<string, unknown> & { locale?: string; status?: "draft" | "published" | "scheduled" | "any" }, context?: CmsContext): Promise<WritersDocument | null>;
+    findOne(filter: Record<string, unknown> & { where?: Record<string, unknown>; locale?: string; status?: "draft" | "published" | "scheduled" | "any" }, context?: CmsContext): Promise<WritersDocument | null>;
     findById(id: string, options?: { locale?: string; status?: "draft" | "published" | "scheduled" | "any" }, context?: CmsContext): Promise<WritersDocument | null>;
     create(data: WritersInput, context?: CmsContext): Promise<WritersDocument>;
     createMany(items: WritersInput[], context?: CmsContext): Promise<WritersDocument[]>;

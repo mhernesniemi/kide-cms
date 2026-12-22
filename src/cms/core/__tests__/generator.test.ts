@@ -181,25 +181,6 @@ describe("field types", () => {
       rmSync(dir, { recursive: true, force: true });
     }
   });
-
-  it.each(["status", "locale", "availability"])(
-    "rejects a field named %s, which findOne reads as an option",
-    async (name) => {
-      const listings = defineCollection({
-        slug: "listings",
-        labels: { singular: "Listing", plural: "Listings" },
-        fields: { [name]: fields.text() },
-      });
-      const dir = mkdtempSync(path.join(tmpdir(), "kide-generator-test-"));
-      try {
-        await expect(generate(defineConfig({ collections: [listings] }), { outputDir: dir })).rejects.toThrow(
-          `"listings.${name}" uses a reserved name`,
-        );
-      } finally {
-        rmSync(dir, { recursive: true, force: true });
-      }
-    },
-  );
 });
 
 describe("admin auth tables", () => {

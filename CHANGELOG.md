@@ -22,8 +22,10 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versions are git tags
   whose own index names would collide (`auth_verifications_identifier_idx`, `pages_updated_idx`). `cms:push` renames
   them; projects with committed migrations run `pnpm db:generate` once.
 
-- **Breaking:** a field named `status`, `locale` or `availability` is rejected at generate time. `findOne()` reads
-  those keys as options, so such a field could never be filtered on. Rename the field.
+### Added
+
+- `findOne({ where })` filters on any field, including one named like a `findOne` option (`status`, `locale`,
+  `availability`), which the flat form reads as the option: `findOne({ where: { status: "new" } })`.
 
 ### Fixed
 

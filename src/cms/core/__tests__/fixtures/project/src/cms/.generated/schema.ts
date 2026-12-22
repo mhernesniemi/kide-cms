@@ -16,7 +16,7 @@ export const cmsUsers = sqliteTable(
     _updatedAt: text("_updated_at").notNull(),
   },
   (table) => ({
-    updatedIdx: index("users_updated_idx").on(table._updatedAt),
+    updatedIdx: index("cms_users_updated_idx").on(table._updatedAt),
   }),
 );
 
@@ -29,12 +29,13 @@ export const cmsAuthors = sqliteTable(
     slug: text("slug").unique(),
     title: text("title"),
     avatar: text("avatar"),
+    status: text("status"),
     _sourceLocale: text("_source_locale").notNull().default("en"),
     _createdAt: text("_created_at").notNull(),
     _updatedAt: text("_updated_at").notNull(),
   },
   (table) => ({
-    updatedIdx: index("authors_updated_idx").on(table._updatedAt),
+    updatedIdx: index("cms_authors_updated_idx").on(table._updatedAt),
   }),
 );
 
@@ -79,10 +80,10 @@ export const cmsPosts = sqliteTable(
     _updatedAt: text("_updated_at").notNull(),
   },
   (table) => ({
-    publishIdx: index("posts_publish_idx").on(table._status, table._publishAt),
-    unpublishIdx: index("posts_unpublish_idx").on(table._status, table._unpublishAt),
-    pendingIdx: index("posts_pending_idx").on(table._published),
-    updatedIdx: index("posts_updated_idx").on(table._updatedAt),
+    publishIdx: index("cms_posts_publish_idx").on(table._status, table._publishAt),
+    unpublishIdx: index("cms_posts_unpublish_idx").on(table._status, table._unpublishAt),
+    pendingIdx: index("cms_posts_pending_idx").on(table._published),
+    updatedIdx: index("cms_posts_updated_idx").on(table._updatedAt),
   }),
 );
 
@@ -141,10 +142,10 @@ export const cmsPages = sqliteTable(
     _updatedAt: text("_updated_at").notNull(),
   },
   (table) => ({
-    publishIdx: index("pages_publish_idx").on(table._status, table._publishAt),
-    unpublishIdx: index("pages_unpublish_idx").on(table._status, table._unpublishAt),
-    pendingIdx: index("pages_pending_idx").on(table._published),
-    updatedIdx: index("pages_updated_idx").on(table._updatedAt),
+    publishIdx: index("cms_pages_publish_idx").on(table._status, table._publishAt),
+    unpublishIdx: index("cms_pages_unpublish_idx").on(table._status, table._unpublishAt),
+    pendingIdx: index("cms_pages_pending_idx").on(table._published),
+    updatedIdx: index("cms_pages_updated_idx").on(table._updatedAt),
   }),
 );
 
@@ -199,9 +200,9 @@ export const cmsAssets = sqliteTable(
     _createdAt: text("_created_at").notNull(),
   },
   (table) => ({
-    storagePathIdx: index("assets_storage_path_idx").on(table.storagePath),
-    hashIdx: index("assets_hash_idx").on(table.hash),
-    folderIdx: index("assets_folder_idx").on(table.folder),
+    storagePathIdx: index("cms_assets_storage_path_idx").on(table.storagePath),
+    hashIdx: index("cms_assets_hash_idx").on(table.hash),
+    folderIdx: index("cms_assets_folder_idx").on(table.folder),
   }),
 );
 
@@ -223,7 +224,7 @@ export const cmsLocks = sqliteTable(
     lockedAt: text("locked_at").notNull(),
   },
   (table) => ({
-    docIdx: index("locks_doc_idx").on(table.collection, table.documentId),
+    docIdx: index("cms_locks_doc_idx").on(table.collection, table.documentId),
   }),
 );
 
@@ -258,7 +259,7 @@ export const cmsRateLimits = sqliteTable(
     expiresAt: integer("expires_at").notNull(),
   },
   (table) => ({
-    expiryIdx: index("rate_limits_expiry_idx").on(table.expiresAt),
+    expiryIdx: index("cms_rate_limits_expiry_idx").on(table.expiresAt),
   }),
 );
 
@@ -278,9 +279,9 @@ export const cmsAuditLog = sqliteTable(
     userAgent: text("user_agent"),
   },
   (table) => ({
-    timestampIdx: index("audit_timestamp_idx").on(table.timestamp),
-    actorIdx: index("audit_actor_idx").on(table.actorId),
-    resourceIdx: index("audit_resource_idx").on(table.resourceType, table.resourceCollection, table.resourceId),
+    timestampIdx: index("cms_audit_timestamp_idx").on(table.timestamp),
+    actorIdx: index("cms_audit_actor_idx").on(table.actorId),
+    resourceIdx: index("cms_audit_resource_idx").on(table.resourceType, table.resourceCollection, table.resourceId),
   }),
 );
 
@@ -300,8 +301,8 @@ export const cmsOutbox = sqliteTable(
     updatedAt: integer("updated_at").notNull(),
   },
   (table) => ({
-    dueIdx: index("outbox_due_idx").on(table.status, table.nextAttemptAt),
-    dedupeIdx: index("outbox_dedupe_idx").on(table.dedupeKey),
+    dueIdx: index("cms_outbox_due_idx").on(table.status, table.nextAttemptAt),
+    dedupeIdx: index("cms_outbox_dedupe_idx").on(table.dedupeKey),
   }),
 );
 
@@ -316,8 +317,8 @@ export const cmsCollaboration = sqliteTable(
   },
   (table) => ({
     pk: primaryKey({ columns: [table.collection, table.documentId] }),
-    editorIdx: index("collaboration_editor_idx").on(table.editor),
-    reviewStateIdx: index("collaboration_review_state_idx").on(table.reviewState),
+    editorIdx: index("cms_collaboration_editor_idx").on(table.editor),
+    reviewStateIdx: index("cms_collaboration_review_state_idx").on(table.reviewState),
   }),
 );
 
@@ -336,7 +337,7 @@ export const cmsComments = sqliteTable(
     editedAt: text("edited_at"),
   },
   (table) => ({
-    docIdx: index("comments_doc_idx").on(table.collection, table.documentId),
+    docIdx: index("cms_comments_doc_idx").on(table.collection, table.documentId),
   }),
 );
 
@@ -353,7 +354,7 @@ export const cmsAuthSessions = sqliteTable(
     userId: text("user_id").notNull(),
   },
   (table) => ({
-    userIdIdx: index("auth_sessions_user_id_idx").on(table.userId),
+    userIdIdx: index("cms_auth_sessions_user_id_idx").on(table.userId),
   }),
 );
 
@@ -375,7 +376,7 @@ export const cmsAuthAccounts = sqliteTable(
     updatedAt: text("updated_at").notNull(),
   },
   (table) => ({
-    userIdIdx: index("auth_accounts_user_id_idx").on(table.userId),
+    userIdIdx: index("cms_auth_accounts_user_id_idx").on(table.userId),
   }),
 );
 
@@ -390,7 +391,7 @@ export const cmsAuthVerifications = sqliteTable(
     updatedAt: text("updated_at").notNull(),
   },
   (table) => ({
-    identifierIdx: index("auth_verifications_identifier_idx").on(table.identifier),
+    identifierIdx: index("cms_auth_verifications_identifier_idx").on(table.identifier),
   }),
 );
 
@@ -406,8 +407,8 @@ export const cmsAuthTwoFactors = sqliteTable(
     lockedUntil: text("locked_until"),
   },
   (table) => ({
-    secretIdx: index("auth_two_factors_secret_idx").on(table.secret),
-    userIdIdx: index("auth_two_factors_user_id_idx").on(table.userId),
+    secretIdx: index("cms_auth_two_factors_secret_idx").on(table.secret),
+    userIdIdx: index("cms_auth_two_factors_user_id_idx").on(table.userId),
   }),
 );
 
@@ -427,8 +428,8 @@ export const cmsAuthPasskeys = sqliteTable(
     aaguid: text("aaguid"),
   },
   (table) => ({
-    userIdIdx: index("auth_passkeys_user_id_idx").on(table.userId),
-    credentialIDIdx: index("auth_passkeys_credential_id_idx").on(table.credentialID),
+    userIdIdx: index("cms_auth_passkeys_user_id_idx").on(table.userId),
+    credentialIDIdx: index("cms_auth_passkeys_credential_id_idx").on(table.credentialID),
   }),
 );
 

@@ -88,6 +88,13 @@ describe("create", () => {
     expect(post.body.children[0].type).toBe("paragraph");
   });
 
+  it("finds by a field named like a findOne option through where", async () => {
+    await (cms as any).authors.create({ name: "Active Author", status: "active" });
+    await (cms as any).authors.create({ name: "Retired Author", status: "retired" });
+    const found = await (cms as any).authors.findOne({ where: { status: "retired" } });
+    expect(found?.name).toBe("Retired Author");
+  });
+
   it("throws a helpful error for unknown collections", () => {
     expect(() => (cms as any).nonexistent.create({})).toThrow();
   });

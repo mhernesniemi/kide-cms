@@ -32,6 +32,7 @@ const authors = defineCollection({
     slug: fields.slug({ from: "name" }),
     title: fields.text(),
     avatar: fields.image(),
+    status: fields.select({ options: ["active", "retired"] }),
   },
 });
 

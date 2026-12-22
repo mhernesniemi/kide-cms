@@ -617,7 +617,7 @@ const generateApiFile = (
       const apiKey = /^[a-zA-Z_$][a-zA-Z0-9_$]*$/.test(collection.slug) ? collection.slug : `"${collection.slug}"`;
       return `  ${apiKey}: {
     find(options?: import("${coreImportPath}").FindOptions, ${ctx}): Promise<${baseName}Document[]>;
-    findOne(filter: Record<string, unknown> & { locale?: string; status?: "draft" | "published" | "scheduled" | "any" }, ${ctx}): Promise<${baseName}Document | null>;
+    findOne(filter: Record<string, unknown> & { where?: Record<string, unknown>; locale?: string; status?: "draft" | "published" | "scheduled" | "any" }, ${ctx}): Promise<${baseName}Document | null>;
     findById(id: string, options?: { locale?: string; status?: "draft" | "published" | "scheduled" | "any" }, ${ctx}): Promise<${baseName}Document | null>;
     create(data: ${baseName}Input, ${ctx}): Promise<${baseName}Document>;
     createMany(items: ${baseName}Input[], ${ctx}): Promise<${baseName}Document[]>;
@@ -674,23 +674,7 @@ const writeFileAtomic = async (filePath: string, content: string) => {
   await rename(tmpPath, filePath);
 };
 
-// findOne() reads these keys as options, so a field with the same name could never be filtered on.
-const RESERVED_FIELD_NAMES = ["status", "locale", "availability"];
-
-const assertNoReservedFields = (config: CMSConfig) => {
-  for (const collection of config.collections) {
-    for (const name of Object.keys(collection.fields)) {
-      if (RESERVED_FIELD_NAMES.includes(name)) {
-        throw new Error(
-          `[kide] Field "${collection.slug}.${name}" uses a reserved name: findOne() reads "${name}" as an option. Rename the field.`,
-        );
-      }
-    }
-  }
-};
-
 export const generate = async (config: CMSConfig, options: GeneratorOptions) => {
-  assertNoReservedFields(config);
   const outputDir = options.outputDir;
   const coreImportPath = options.coreImportPath ?? "../core";
   const runtimeImportPath = options.runtimeImportPath ?? "../runtime";
