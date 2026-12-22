@@ -21,7 +21,7 @@ const appRoot = document.getElementById("kide-app");
 const appData = document.getElementById("kide-app-data");
 if (appRoot && appData) {
   const initial = JSON.parse(appData.textContent ?? "{}") as AppPayload;
-  void loadView(initial.view.kind).then(() => {
+  void loadView(initial.view).then(() => {
     hydrateRoot(appRoot, createElement(AdminApp, { initial, resolveView, loadView }), {
       // One root renders the whole admin: rather than a blank screen after a crash, load the page fresh.
       onUncaughtError: (error) => {
@@ -30,7 +30,7 @@ if (appRoot && appData) {
       },
     });
     // Nearly every session opens a document: fetch the views (and the editors) while idle.
-    const preload = () => (["edit", "list", "recent"] as ViewKind[]).forEach((kind) => void loadView(kind));
+    const preload = () => (["edit", "list", "recent"] as ViewKind[]).forEach((kind) => void loadView({ kind }));
     if ("requestIdleCallback" in window) requestIdleCallback(preload, { timeout: 3000 });
     else setTimeout(preload, 1500);
   });

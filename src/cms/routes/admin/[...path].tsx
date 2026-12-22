@@ -1,5 +1,6 @@
 import config from "virtual:kide/config";
 import { cms } from "virtual:kide/api";
+import { customViews } from "virtual:kide/custom-views-server";
 import type { AppPayload, ViewKind } from "../../admin/app/AdminApp";
 import { buildShell, loadAdminLayout } from "../../admin/layouts/AdminLayout";
 import { getCookie } from "../../admin/render/page";
@@ -18,7 +19,14 @@ import { loadSinglesView } from "../../admin/views/SinglesView.load";
 import { canRead } from "../../admin/lib/access";
 import { getWorkingLocale } from "../../admin/lib/locale";
 import { initDateFormat, resolveAdminRoute } from "../../core";
+import { createCustomViews } from "../../admin/lib/custom-views";
 import type { CmsContext } from "../context";
+
+const custom = createCustomViews(
+  customViews,
+  config.collections.map((c) => c.slug),
+);
+const customNav = (user: CmsContext["locals"]["user"]) => [...custom.nav(user), ...(config.admin?.nav ?? [])];
 
 const views: Partial<Record<ViewKind, React.ComponentType<any>>> = {
   recent: RecentView,
@@ -41,6 +49,22 @@ const load = async (context: CmsContext): Promise<AppPayload | Response> => {
 
   // /admin → /admin/recent
   if (route.kind === "dashboard") return redirect("/admin/recent");
+
+  const customView = custom.at(params.path);
+  if (customView) {
+    return {
+      title: `${custom.label(customView)} | Kide CMS`,
+      shell: buildShell(await loadAdminLayout(context), {
+        collections: accessibleCollections,
+        activeCollection: null,
+        embed: isEmbed,
+        customNav: customNav(user),
+      }),
+      view: custom.allowed(customView, user)
+        ? { kind: "custom", name: customView, data: await custom.load(customView, context) }
+        : { kind: "denied" },
+    };
+  }
 
   const collectionSlug = "collectionSlug" in route ? route.collectionSlug : null;
   const collection = collectionSlug ? (cms.meta.getCollection(collectionSlug) as any) : null;
@@ -98,10 +122,18 @@ const load = async (context: CmsContext): Promise<AppPayload | Response> => {
       collections: accessibleCollections,
       activeCollection,
       embed: isEmbed,
-      customNav: config.admin?.nav,
+      customNav: customNav(user),
     }),
     view,
   };
 };
 
-export const GET = defineAppPage(load, (kind) => views[kind] ?? null);
+export const GET = defineAppPage(load, (view) =>
+  view.kind === "custom" ? (customViews[view.name ?? ""]?.component ?? null) : (views[view.kind] ?? null),
+);
+
+/** Form actions of project views (`<form method="post" action="?/name">`). */
+export const POST = async (context: CmsContext): Promise<Response> => {
+  const name = custom.at(context.params.path);
+  return name ? custom.act(name, context) : new Response("Not found", { status: 404 });
+};

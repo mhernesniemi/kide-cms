@@ -4,16 +4,19 @@ import { submitForm } from "../lib/navigate";
 import { InAppRoot } from "../render/island";
 
 export type ViewKind =
-  "recent" | "needs-you" | "singles" | "denied" | "list" | "edit" | "assets" | "asset" | "account" | "none";
+  "recent" | "needs-you" | "singles" | "denied" | "list" | "edit" | "assets" | "asset" | "account" | "custom" | "none";
+
+/** Which view a page renders; `name` picks a project view from src/cms/views when `kind` is "custom". */
+export type ViewRef = { kind: ViewKind; name?: string };
 
 /** Everything one admin page needs, as JSON: the server sends it on first load and on navigation. */
 export type AppPayload = {
   title: string;
   shell: ShellData;
-  view: { kind: ViewKind; data?: unknown };
+  view: ViewRef & { data?: unknown };
 };
 
-export type ResolveView = (kind: ViewKind) => ComponentType<any> | null;
+export type ResolveView = (view: ViewRef) => ComponentType<any> | null;
 
 type NavigateOptions = {
   replace?: boolean;
@@ -68,7 +71,7 @@ export function AdminApp({
   initial: AppPayload;
   resolveView: ResolveView;
   /** Browser only: fetches a view's code before it renders. */
-  loadView?: (kind: ViewKind) => Promise<unknown>;
+  loadView?: (view: ViewRef) => Promise<unknown>;
 }) {
   const [page, setPage] = useState({ payload: initial, key: 0, update: 0 });
   const navId = useRef(0);
@@ -80,7 +83,7 @@ export function AdminApp({
       payload: AppPayload,
       { replace = false, keepScroll = false, remount = true }: NavigateOptions = {},
     ) => {
-      await loadView?.(payload.view.kind);
+      await loadView?.(payload.view);
       const target = cleanUrl(url);
       // Reaching the page you're on is a refresh, not a new history entry.
       if (replace || target === currentUrl.current) history.replaceState({ ...history.state, kide: true }, "", target);
@@ -145,7 +148,7 @@ export function AdminApp({
         return;
       }
       const payload = (await res.json()) as AppPayload;
-      await loadView?.(payload.view.kind);
+      await loadView?.(payload.view);
       if (id !== navId.current) return;
       document.title = payload.title;
       setPage((current) => ({ payload, key: current.key + 1, update: current.update + 1 }));
@@ -173,7 +176,7 @@ export function AdminApp({
 
   const { payload, key, update } = page;
   // Views are resolved from a static registry (loaded ahead), not created during render.
-  const view = resolveView(payload.view.kind);
+  const view = resolveView(payload.view);
   return (
     <InAppRoot.Provider value={true}>
       <AdminShell shell={payload.shell} toastKey={update}>

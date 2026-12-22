@@ -2,6 +2,14 @@ declare module "virtual:kide/custom-fields" {
   export const customFields: Record<string, any>;
 }
 
+declare module "virtual:kide/custom-views" {
+  export const customViews: Record<string, () => Promise<any>>;
+}
+
+declare module "virtual:kide/custom-views-server" {
+  export const customViews: Record<string, { component: any; server: Partial<import("../core").CustomViewServer> }>;
+}
+
 declare module "virtual:kide/config" {
   const config: import("../core").CMSConfig;
   export default config;

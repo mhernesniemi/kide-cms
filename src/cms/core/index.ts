@@ -125,6 +125,35 @@ export { peekRateLimit, hitRateLimit, recordRateLimit, clearRateLimit, pruneRate
 export type { RateLimitResult, RateLimitOptions } from "./rate-limit";
 export type { EnqueueTaskOptions, DrainResult } from "./tasks";
 
+/** What a project view's `load` and actions receive (src/cms/views/<name>.server.ts). */
+export type CustomViewContext = {
+  user: { id: string; email: string; name: string; role: string; [key: string]: unknown };
+  request: Request;
+  url: URL;
+};
+
+/** An action's outcome, shown as a toast; a thrown error shows a generic one and is logged. */
+export type CustomViewActionResult = void | { message?: string; error?: string };
+
+/** The exports of src/cms/views/<name>.server.ts. All optional. */
+export type CustomViewServer = {
+  /** Sidebar label. Defaults to the file name, humanized. */
+  label: string;
+  /** Lucide icon name for the sidebar. */
+  icon: string;
+  /** Roles that may open the view and run its actions. Defaults to ["admin"]. */
+  roles: string[];
+  /** Sort order within the sidebar's Custom group. */
+  weight: number;
+  /** Props for the component; must be JSON-serializable. */
+  load: (context: CustomViewContext) => Promise<Record<string, unknown>> | Record<string, unknown>;
+  /** Run by `<form method="post" action="?/name">`, then the view reloads. */
+  actions: Record<
+    string,
+    (context: CustomViewContext & { form: FormData }) => Promise<CustomViewActionResult> | CustomViewActionResult
+  >;
+};
+
 export type CustomFieldProps = {
   name: string;
   field: import("./define").FieldConfig;

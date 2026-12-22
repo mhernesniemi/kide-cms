@@ -21,4 +21,4 @@ const load = async (context: CmsContext): Promise<AppPayload | Response> => {
   };
 };
 
-export const GET = defineAppPage(load, (kind) => (kind === "account" ? AccountView : null));
+export const GET = defineAppPage(load, (view) => (view.kind === "account" ? AccountView : null));

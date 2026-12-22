@@ -9,6 +9,12 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versions are git tags
 
 ## [Unreleased]
 
+### Added
+
+- Custom admin views: `src/cms/views/<name>.tsx` renders at `/admin/<name>` inside the admin, with a sidebar entry. An
+  optional `<name>.server.ts` exports `load` for its props, `actions` for `<form method="post" action="?/name">`, and
+  `roles`, `label`, `icon` and `weight`.
+
 ## [0.46.0] - 2026-12-22
 
 ### Removed

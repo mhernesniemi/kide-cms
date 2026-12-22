@@ -63,6 +63,37 @@ try {
       "",
     ].join("\n"),
   );
+  // A project admin view with a loader and an action, as the docs show it.
+  mkdirSync(path.join(project, "src/cms/views"), { recursive: true });
+  writeFileSync(
+    path.join(project, "src/cms/views/ops-check.tsx"),
+    [
+      "export default function OpsCheck({ who }: { who: string }) {",
+      "  return (",
+      '    <form method="post" action="?/ping" data-kide-submit>',
+      "      <h1>ops-view-ok for {who}</h1>",
+      '      <input type="hidden" name="echo" value="pong" />',
+      '      <button type="submit">Ping</button>',
+      "    </form>",
+      "  );",
+      "}",
+      "",
+    ].join("\n"),
+  );
+  writeFileSync(
+    path.join(project, "src/cms/views/ops-check.server.ts"),
+    [
+      'import type { CustomViewServer } from "@kidecms/core";',
+      "",
+      'export const label = "Ops check";',
+      'export const icon = "activity";',
+      'export const load: CustomViewServer["load"] = ({ user }) => ({ who: user.email });',
+      'export const actions: CustomViewServer["actions"] = {',
+      '  ping: ({ form }) => ({ message: `got ${form.get("echo")}` }),',
+      "};",
+      "",
+    ].join("\n"),
+  );
   // Keep pnpm-lock.yaml: only the @kidecms/core dep re-resolves; everything else
   // stays pinned (mirrors how create-kide-app scaffolds from a cloned tag).
 
@@ -185,6 +216,37 @@ async function bootAndProbe(project) {
         customHtml.includes('component="CommandPalette"'),
       `GET /admin/custom-check (custom page on AdminLayout.astro) → ${custom.status}\n${customHtml.slice(0, 500)}`,
     );
+
+    const view = await fetch(`${base}/admin/ops-check`, { headers: { cookie }, redirect: "manual" });
+    const viewHtml = await safeText(view);
+    assert(
+      view.status === 200 &&
+        viewHtml.includes("ops-view-ok for <!-- -->verify@example.com") &&
+        viewHtml.includes("Ops check") &&
+        viewHtml.includes('href="/admin/ops-check"'),
+      `GET /admin/ops-check (project view with sidebar entry) → ${view.status}\n${viewHtml.slice(0, 500)}`,
+    );
+    const ping = await fetch(`${base}/admin/ops-check?/ping`, {
+      method: "POST",
+      headers: {
+        cookie,
+        Origin: base,
+        "Sec-Fetch-Site": "same-origin",
+        "Content-Type": "application/x-www-form-urlencoded",
+      },
+      body: new URLSearchParams({ echo: "pong" }),
+      redirect: "manual",
+    });
+    assert(
+      ping.status === 303 && ping.headers.get("location") === "/admin/ops-check?_toast=success&_msg=got+pong",
+      `POST /admin/ops-check?/ping → ${ping.status} ${ping.headers.get("location")}`,
+    );
+    const anonymous = await fetch(`${base}/admin/ops-check?/ping`, {
+      method: "POST",
+      headers: { Origin: base, "Sec-Fetch-Site": "same-origin" },
+      redirect: "manual",
+    });
+    assert(anonymous.status !== 303 || !anonymous.headers.get("location")?.includes("_toast"), "anonymous action ran");
 
     // Asset round-trip through the node storage adapter.
     const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);

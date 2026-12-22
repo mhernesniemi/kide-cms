@@ -1,7 +1,8 @@
 import type { ComponentType } from "react";
-import type { ViewKind } from "./AdminApp";
+import { customViews } from "virtual:kide/custom-views";
+import type { ViewKind, ViewRef } from "./AdminApp";
 
-const loaders: Record<ViewKind, (() => Promise<ComponentType<any>>) | null> = {
+const loaders: Record<Exclude<ViewKind, "custom">, (() => Promise<ComponentType<any>>) | null> = {
   recent: () => import("../views/RecentView").then((mod) => mod.RecentView),
   "needs-you": () => import("../views/NeedsYouView").then((mod) => mod.NeedsYouView),
   singles: () => import("../views/SinglesView").then((mod) => mod.SinglesView),
@@ -14,12 +15,17 @@ const loaders: Record<ViewKind, (() => Promise<ComponentType<any>>) | null> = {
   none: null,
 };
 
-const loaded = new Map<ViewKind, ComponentType<any>>();
+const keyOf = (view: ViewRef) => (view.kind === "custom" ? `custom:${view.name}` : view.kind);
+
+const loaderFor = (view: ViewRef) =>
+  view.kind === "custom" ? (view.name ? customViews[view.name] : undefined) : loaders[view.kind];
+
+const loaded = new Map<string, ComponentType<any>>();
 
 /** Each view is its own chunk: the list pages never download the editors. */
-export const loadView = async (kind: ViewKind) => {
-  const load = loaders[kind];
-  if (load && !loaded.has(kind)) loaded.set(kind, await load());
+export const loadView = async (view: ViewRef) => {
+  const load = loaderFor(view);
+  if (load && !loaded.has(keyOf(view))) loaded.set(keyOf(view), await load());
 };
 
-export const resolveView = (kind: ViewKind) => loaded.get(kind) ?? null;
+export const resolveView = (view: ViewRef) => loaded.get(keyOf(view)) ?? null;

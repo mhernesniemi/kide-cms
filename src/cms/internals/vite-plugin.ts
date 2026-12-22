@@ -83,6 +83,59 @@ function writeCustomFieldsBarrel(root: string, generatedDir: string) {
   return file;
 }
 
+// Admin pages Kide serves itself, which a project view must not shadow.
+const BUILT_IN_ADMIN_PAGES = [
+  "recent",
+  "needs-you",
+  "singles",
+  "login",
+  "setup",
+  "invite",
+  "account",
+  "assets",
+  "forgot-password",
+  "reset-password",
+];
+
+// Project admin pages: src/cms/views/<name>.tsx renders, an optional <name>.server.ts loads and acts.
+// Two barrels, so the browser bundle only ever imports the components.
+function writeCustomViewsBarrels(root: string, generatedDir: string) {
+  const viewsDir = path.resolve(root, "src/cms/views");
+  const names = existsSync(viewsDir)
+    ? readdirSync(viewsDir)
+        .filter((f) => f.endsWith(".tsx"))
+        .map((f) => f.slice(0, -".tsx".length))
+    : [];
+  for (const name of names) {
+    if (BUILT_IN_ADMIN_PAGES.includes(name)) {
+      throw new Error(`[kide] src/cms/views/${name}.tsx: /admin/${name} is a built-in admin page. Rename the view.`);
+    }
+  }
+  const component = (name: string) => JSON.stringify(path.join(viewsDir, `${name}.tsx`));
+  const server = (name: string) => {
+    const file = path.join(viewsDir, `${name}.server.ts`);
+    return existsSync(file) ? `await import(${JSON.stringify(file)})` : "{}";
+  };
+  const client = path.join(generatedDir, "custom-views.ts");
+  writeFileSync(
+    client,
+    `export const customViews: Record<string, () => Promise<any>> = {\n${names
+      .map((name) => `  ${JSON.stringify(name)}: () => import(${component(name)}).then((mod) => mod.default),`)
+      .join("\n")}\n};\n`,
+  );
+  const serverFile = path.join(generatedDir, "custom-views-server.ts");
+  writeFileSync(
+    serverFile,
+    `export const customViews: Record<string, { component: any; server: any }> = {\n${names
+      .map(
+        (name) =>
+          `  ${JSON.stringify(name)}: { component: (await import(${component(name)})).default, server: ${server(name)} },`,
+      )
+      .join("\n")}\n};\n`,
+  );
+  return { client, server: serverFile };
+}
+
 /**
  * Everything Kide needs from the host's Vite: the virtual:kide/* modules, the
  * admin stylesheet and custom-field barrel, dependency setup, and the admin's
@@ -94,6 +147,7 @@ export function kide(options: KideViteOptions = {}): Plugin[] {
   mkdirSync(generatedDir, { recursive: true });
   const adminCss = writeAdminCss(root, generatedDir);
   const customFields = writeCustomFieldsBarrel(root, generatedDir);
+  const customViews = writeCustomViewsBarrels(root, generatedDir);
   const generatedPath = options.generatedPath ?? "src/cms/.generated";
   const adaptersPath = options.adaptersPath ?? "src/cms/adapters";
 
@@ -125,6 +179,8 @@ export function kide(options: KideViteOptions = {}): Plugin[] {
           }),
           "virtual:kide/admin-css": adminCss,
           "virtual:kide/custom-fields": customFields,
+          "virtual:kide/custom-views": customViews.client,
+          "virtual:kide/custom-views-server": customViews.server,
         },
         // Two React copies (project + package) break hooks/context identity, and two
         // copies of any admin UI library break Vite's pre-bundling (shared-deps.ts).
