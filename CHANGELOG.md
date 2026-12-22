@@ -9,6 +9,8 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versions are git tags
 
 ## [Unreleased]
 
+## [0.47.3] - 2026-12-22
+
 ### Fixed
 
 - In development, edits to custom views show after a reload; the browser kept a pre-bundled copy until the dev
