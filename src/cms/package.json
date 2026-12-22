@@ -35,6 +35,7 @@
     "./shared-sections": "./core/shared-sections.ts",
     "./client/preview": "./client/preview.ts",
     "./platform/*": "./platform/*.ts",
+    "./ui/*": "./admin/components/ui/*.tsx",
     "./package.json": "./package.json",
     "./*": "./*"
   },

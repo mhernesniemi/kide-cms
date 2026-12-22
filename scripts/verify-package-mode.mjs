@@ -68,12 +68,16 @@ try {
   writeFileSync(
     path.join(project, "src/cms/views/ops-check.tsx"),
     [
+      'import { Badge } from "@kidecms/core/ui/badge";',
+      'import { Button } from "@kidecms/core/ui/button";',
+      "",
       "export default function OpsCheck({ who }: { who: string }) {",
       "  return (",
       '    <form method="post" action="?/ping" data-kide-submit>',
       '      <h1 className="tracking-[0.37em]">ops-view-ok for {who}</h1>',
       '      <input type="hidden" name="echo" value="pong" />',
-      '      <button type="submit">Ping</button>',
+      "      <Badge>ui-badge-ok</Badge>",
+      '      <Button type="submit">Ping</Button>',
       "    </form>",
       "  );",
       "}",
@@ -223,6 +227,7 @@ async function bootAndProbe(project) {
       view.status === 200 &&
         viewHtml.includes("ops-view-ok for <!-- -->verify@example.com") &&
         viewHtml.includes("Ops check") &&
+        viewHtml.includes("ui-badge-ok") &&
         viewHtml.includes('href="/admin/ops-check"'),
       `GET /admin/ops-check (project view with sidebar entry) → ${view.status}\n${viewHtml.slice(0, 500)}`,
     );
