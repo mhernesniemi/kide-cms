@@ -102,7 +102,14 @@ try {
   console.log("[pg-verify] ✓ push applies, is idempotent and leaves the app's own tables alone");
 
   run("pnpm db:generate", project, env);
+  // A host app's own Drizzle history, newer than any Kide migration, must not hide Kide's.
+  await withSql(migrateUrl, (sql) =>
+    sql.unsafe(`CREATE SCHEMA drizzle;
+      CREATE TABLE drizzle.__drizzle_migrations (id SERIAL PRIMARY KEY, hash text NOT NULL, created_at bigint);
+      INSERT INTO drizzle.__drizzle_migrations (hash, created_at) VALUES ('host-app', 4102444800000);`),
+  );
   run("pnpm exec kide migrate", project, { CMS_DATABASE_URL: migrateUrl });
+  await withSql(migrateUrl, (sql) => sql.unsafe("SELECT 1 FROM cms_users"));
   run("pnpm exec kide migrate", project, { CMS_DATABASE_URL: migrateUrl });
   run("pnpm exec kide migrate --check", project, { CMS_DATABASE_URL: migrateUrl });
   const pushedOverMigrations = capture("pnpm exec kide push", project, { CMS_DATABASE_URL: migrateUrl });
@@ -110,7 +117,14 @@ try {
     pushedOverMigrations.includes("Schema already in sync"),
     `migrations and push disagree:\n${pushedOverMigrations}`,
   );
-  console.log("[pg-verify] ✓ migrations apply, re-run cleanly and match the schema");
+  // A database migrated by Kide 0.47.0 keeps its history in Drizzle's default table.
+  await withSql(migrateUrl, (sql) =>
+    sql.unsafe(`INSERT INTO drizzle.__drizzle_migrations (hash, created_at)
+        SELECT hash, created_at FROM drizzle.__kide_migrations;
+      DROP TABLE drizzle.__kide_migrations;`),
+  );
+  run("pnpm exec kide migrate", project, { CMS_DATABASE_URL: migrateUrl });
+  console.log("[pg-verify] ✓ migrations apply, re-run cleanly, match the schema and keep to their own table");
 
   run("pnpm exec astro check", project);
   run("pnpm exec astro build", project);
