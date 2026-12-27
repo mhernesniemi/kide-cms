@@ -84,7 +84,7 @@ const describeLocale = (locale: string, state: LocaleState | undefined) =>
     .filter(Boolean)
     .join(" · ");
 
-type DataTableRow = {
+export type DataTableRow = {
   id: string;
   editHref: string;
   status?: string;
@@ -133,6 +133,11 @@ type DocumentsDataTableProps = {
   supportedLocales?: string[];
   /** Locale and availability the server-side list was read with; re-fetches keep them. */
   localeQuery?: { locale: string; availability?: "exact" | "missing" };
+  /** Extra entries for the selection menu. */
+  bulkActions?: Array<{ label: string; onSelect: (rows: DataTableRow[]) => void }>;
+  /** Makes rows draggable. A selected row brings the whole selection along. */
+  onRowsDragStart?: (rows: DataTableRow[], event: React.DragEvent) => void;
+  onRowsDragEnd?: () => void;
 };
 
 const getVisualStatus = (d: Record<string, unknown>): string => {
@@ -192,6 +197,9 @@ export default function DocumentsDataTable({
   dateSettings = DEFAULT_DATE_SETTINGS,
   supportedLocales,
   localeQuery,
+  bulkActions = [],
+  onRowsDragStart,
+  onRowsDragEnd,
 }: DocumentsDataTableProps) {
   const isServerMode = !!serverPagination;
 
@@ -850,6 +858,11 @@ export default function DocumentsDataTable({
                     </DropdownMenuItem>
                   </>
                 )}
+                {bulkActions.map((action) => (
+                  <DropdownMenuItem key={action.label} onClick={() => action.onSelect(selectedRows)}>
+                    {action.label}
+                  </DropdownMenuItem>
+                ))}
                 {statusOptions && statusOptions.length > 0 && (
                   <>
                     <DropdownMenuSeparator />
@@ -917,7 +930,13 @@ export default function DocumentsDataTable({
           <TableBody>
             {table.getRowModel().rows.length ? (
               table.getRowModel().rows.map((row) => (
-                <TableRow key={row.id} data-state={row.getIsSelected() && "selected"}>
+                <TableRow
+                  key={row.id}
+                  data-state={row.getIsSelected() && "selected"}
+                  draggable={onRowsDragStart ? true : undefined}
+                  onDragStart={(event) => onRowsDragStart?.(row.getIsSelected() ? selectedRows : [row.original], event)}
+                  onDragEnd={onRowsDragEnd}
+                >
                   {row
                     .getVisibleCells()
                     .filter((cell) => cell.column.id !== "search")
