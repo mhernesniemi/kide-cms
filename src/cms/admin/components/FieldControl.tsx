@@ -17,6 +17,7 @@ import SharedSectionBlockField from "./SharedSectionBlockField";
 import ColorField from "./ColorField";
 import LinkField from "./LinkField";
 import RepeaterInput from "./RepeaterInput";
+import { ReadOnlyImage } from "./ReadOnlyImage";
 import { ReadOnlyRepeater } from "./ReadOnlyRepeater";
 import { Island } from "../render/island";
 import type { SubFieldMeta } from "./block-fields";
@@ -200,15 +201,7 @@ export function FieldControl(props: FieldControlProps) {
           )}
 
           {field.type === "image" && readOnly && (
-            <Input
-              className={controlClass}
-              type="text"
-              id={name}
-              name={name}
-              defaultValue={serializedValue}
-              placeholder={placeholder}
-              readOnly={readOnly}
-            />
+            <ReadOnlyImage name={name} value={serializedValue} placeholder={placeholder} />
           )}
 
           {(field.type === "text" || field.type === "json") &&
