@@ -66,7 +66,8 @@ export function refreshEditBar() {
   const marker = document.querySelector("[data-cms-doc]");
   const ref = marker?.getAttribute("data-cms-doc");
   if (ref) {
-    fetch(`/api/cms/edit-bar?doc=${encodeURIComponent(ref)}`)
+    const locale = document.documentElement.lang;
+    fetch(`/api/cms/edit-bar?doc=${encodeURIComponent(ref)}&locale=${encodeURIComponent(locale)}`)
       .then((r) => {
         if (r.status === 401) {
           // Session gone — drop the hint so future page views stay request-free.

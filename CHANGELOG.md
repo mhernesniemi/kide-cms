@@ -9,6 +9,11 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versions are git tags
 
 ## [Unreleased]
 
+### Fixed
+
+- "Edit this page" opens the document in the language of the page, taken from `<html lang>`; it opened the language the
+  editor last worked in.
+
 ## [0.47.3] - 2026-12-22
 
 ### Fixed

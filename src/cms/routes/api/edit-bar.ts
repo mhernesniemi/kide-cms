@@ -36,9 +36,14 @@ export const GET: CmsRoute = async ({ url, locals }) => {
     return Response.json({ error: "Not found" }, { status: 404, headers: { "Cache-Control": "no-store" } });
   }
 
+  const path = collection.singleton ? `/admin/${collectionSlug}` : `/admin/${collectionSlug}/${documentId}`;
+  // Without a locale the admin opens the language the editor last worked in.
+  const locale = url.searchParams.get("locale") ?? "";
+  const query = config.locales?.supported.includes(locale) ? `?locale=${encodeURIComponent(locale)}` : "";
+
   return Response.json(
     {
-      editUrl: collection.singleton ? `/admin/${collectionSlug}` : `/admin/${collectionSlug}/${documentId}`,
+      editUrl: path + query,
       status: collection.drafts ? getVisualStatus(doc) : null,
     },
     { headers: { "Cache-Control": "no-store" } },
