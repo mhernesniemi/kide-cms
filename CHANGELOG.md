@@ -14,6 +14,8 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versions are git tags
 - "Edit this page" opens the document in the language of the page, taken from `<html lang>`; it opened the language the
   editor last worked in.
 - A read-only image field shows the picture, for example on a translation tab; it showed the file path.
+- The editor heading follows the collection's label field while typing, not only a field called `title`. A singleton keeps
+  its own name as the heading.
 
 ## [0.47.3] - 2026-12-22
 

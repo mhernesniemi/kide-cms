@@ -113,17 +113,17 @@ export function EditView(props: EditViewData) {
                     <Island
                       name="LiveHeading"
                       component={LiveHeading}
-                      props={{ initial: `New ${collection.labels.singular}` }}
+                      props={{ initial: `New ${collection.labels.singular}`, inputName: getLabelField(collection) }}
                     />
                   )}
-                  {mode === "edit" && (
+                  {mode === "edit" && collection.singleton && collection.labels.singular}
+                  {mode === "edit" && !collection.singleton && (
                     <Island
                       name="LiveHeading"
                       component={LiveHeading}
                       props={{
-                        initial: collection.singleton
-                          ? collection.labels.singular
-                          : String(doc?.[getLabelField(collection)] ?? doc?.slug ?? collection.labels.singular),
+                        initial: String(doc?.[getLabelField(collection)] ?? doc?.slug ?? collection.labels.singular),
+                        inputName: getLabelField(collection),
                       }}
                     />
                   )}
