@@ -33,7 +33,7 @@ jobs:
       - name: Scaffold and deploy
         working-directory: ${{ runner.temp }}
         run: |
-          pnpm dlx create-kide-app@latest "$PROJECT" --starter=blank --mode=package \
+          pnpm dlx create-kide-app@latest "$PROJECT" --starter=blank \
             --target=cloudflare --cloudflare-setup --deploy --no-github | tee scaffold.log
           grep -q "Your Kide CMS is live" scaffold.log
 
