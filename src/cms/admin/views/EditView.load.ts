@@ -200,7 +200,7 @@ export async function loadEditView(
   const previewKey = hasPreview && documentId ? `${collection.slug}:${documentId}` : null;
   const previewUrl =
     hasPreview && previewKey
-      ? `${typeof collection.preview === "string" ? collection.preview : cms.meta.getRouteForDocument(collection.slug, doc, hasLocales ? selectedLocale : undefined)}?preview=${encodeURIComponent(previewKey)}`
+      ? `${typeof collection.preview === "string" ? collection.preview : await cms.meta.resolveRoute(collection.slug, doc, { locale: hasLocales ? selectedLocale : undefined, status: "any" })}?preview=${encodeURIComponent(previewKey)}`
       : null;
 
   // Per-language status of the document, from the base read (status "any").

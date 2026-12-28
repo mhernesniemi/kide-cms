@@ -14,11 +14,12 @@ import {
   setCredentialPassword,
 } from "./auth-engine";
 import type { CMSConfig, CollectionConfig, FieldConfig, RichTextDocument } from "./define";
-import { documentRoute, getCollectionMap, getTranslatableFieldNames } from "./define";
+import { assertParentFields, documentRoute, getCollectionMap, getTranslatableFieldNames } from "./define";
+import { resolveDocumentRoute, type DocumentRouteOptions } from "./document-route";
 import { isPostgres } from "./dialect";
 import { getDb, trackTask } from "./runtime";
 import { getSchema } from "./schema";
-import { indexDocument, isCollectionSearchable, removeDocument } from "./search";
+import { indexDocument, isCollectionSearchable, reindexChildren, removeDocument } from "./search";
 import { drainTasks, enqueueTask, pruneTasks, tickSchedules, type EnqueueTaskOptions } from "./tasks";
 import { cloneValue, createRichTextFromPlainText, slugify } from "./values";
 import { dispatchWebhooks } from "./webhooks";
@@ -694,9 +695,13 @@ const syncSearch = (config: CMSConfig, collection: CollectionConfig, docId: stri
   trackTask(indexDocument(collection, docId, locales, config.locales?.default));
 };
 
-const removeSearch = (collection: CollectionConfig, docId: string) => {
+const removeSearch = (config: CMSConfig, collection: CollectionConfig, docId: string) => {
   if (!isCollectionSearchable(collection)) return;
-  trackTask(removeDocument(collection.slug, docId));
+  const locales = config.locales?.supported ?? [];
+  const defaultLocale = config.locales?.default;
+  trackTask(
+    removeDocument(collection.slug, docId).then(() => reindexChildren(collection, docId, locales, defaultLocale)),
+  );
 };
 
 // Test-only: pauses update() before its role write, to force a concurrency test's interleaving.
@@ -745,6 +750,7 @@ export const createCms = (config: CMSConfig) => {
         '"my.task": () => import("@/lib/handler").then((mod) => mod.run()).',
     );
   }
+  assertParentFields(config);
   registerAuthConfig(config);
   const collectionMap = getCollectionMap(config);
 
@@ -1405,7 +1411,7 @@ export const createCms = (config: CMSConfig) => {
 
         await collection.hooks?.afterDelete?.(existing, hookContext);
         auditContent("content.delete", slug, id, context);
-        removeSearch(collection, id);
+        removeSearch(config, collection, id);
         // `existing` is the raw row; every other event dispatches the stripped findById result.
         dispatchWebhooks(config, "delete", slug, stripSensitiveFields(existing), context.user);
         return true;
@@ -1494,7 +1500,7 @@ export const createCms = (config: CMSConfig) => {
           deletedIds = ids;
         }
 
-        if (!context._skipSearch) for (const id of deletedIds) removeSearch(collection, id);
+        if (!context._skipSearch) for (const id of deletedIds) removeSearch(config, collection, id);
         auditContent("content.deleteMany", slug, `${deletedIds.length} document(s)`, context);
         void context.cache?.invalidate({ tags: [slug] });
         return deletedIds.length;
@@ -1569,7 +1575,7 @@ export const createCms = (config: CMSConfig) => {
         const result = (await this.findById(id, { status: "any" }, context))!;
         await collection.hooks?.afterUnpublish?.(result, hookContext);
         auditContent("content.unpublish", slug, id, context);
-        removeSearch(collection, id);
+        removeSearch(config, collection, id);
         dispatchWebhooks(config, "unpublish", slug, result, context.user);
         return result;
       },
@@ -1605,7 +1611,7 @@ export const createCms = (config: CMSConfig) => {
         const result = (await this.findById(id, { status: "any" }, context))!;
         await collection.hooks?.afterSchedule?.(result, hookContext);
         auditContent("content.schedule", slug, id, context);
-        removeSearch(collection, id);
+        removeSearch(config, collection, id);
         return result;
       },
 
@@ -1922,6 +1928,15 @@ export const createCms = (config: CMSConfig) => {
     };
   };
 
+  const defaultLocale = config.locales?.default ?? null;
+  // A read in a locale the document lacks falls back to its own language, and so does its route.
+  const routeLocale = (doc: Record<string, unknown>): string | null => {
+    const available = Array.isArray(doc._availableLocales) ? (doc._availableLocales as string[]) : null;
+    const requested = typeof doc._locale === "string" ? doc._locale : null;
+    if (requested && (!available || available.includes(requested))) return requested;
+    return (typeof doc._sourceLocale === "string" ? doc._sourceLocale : requested) ?? defaultLocale;
+  };
+
   const collectionApiEntries = Object.keys(collectionMap).map((slug) => [slug, createCollectionApi(slug)]);
 
   return {
@@ -1937,19 +1952,20 @@ export const createCms = (config: CMSConfig) => {
         })),
       getFields: (slug: string) => ensureCollection(config, slug).fields,
       getCollection: (slug: string) => ensureCollection(config, slug),
-      getRouteForDocument: (slug: string, doc: Record<string, unknown>, locale?: string | null) => {
-        const defaultLocale = config.locales?.default ?? null;
-        // A read in a locale the document lacks falls back to its own language, and so does its route.
-        const available = Array.isArray(doc._availableLocales) ? (doc._availableLocales as string[]) : null;
-        const requested = typeof doc._locale === "string" ? doc._locale : null;
-        const docLocale =
-          requested && (!available || available.includes(requested))
-            ? requested
-            : typeof doc._sourceLocale === "string"
-              ? doc._sourceLocale
-              : requested;
-        return documentRoute(ensureCollection(config, slug), doc, locale ?? docLocale ?? defaultLocale, defaultLocale);
-      },
+      /** Path from the document alone. Without the parent pages: `resolveRoute` includes them. */
+      getRouteForDocument: (slug: string, doc: Record<string, unknown>, locale?: string | null) =>
+        documentRoute(ensureCollection(config, slug), doc, locale ?? routeLocale(doc), defaultLocale),
+      /** Public path of a document, including its parent pages when the collection has a `parentField`. */
+      resolveRoute: (
+        slug: string,
+        doc: Record<string, unknown>,
+        options: Omit<DocumentRouteOptions, "defaultLocale"> = {},
+      ) =>
+        resolveDocumentRoute(ensureCollection(config, slug), doc, {
+          ...options,
+          locale: options.locale ?? routeLocale(doc),
+          defaultLocale,
+        }),
       getConfig: () => config,
       getLocales: () => config.locales,
       isTranslatableField: (slug: string, fieldName: string) => {

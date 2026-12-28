@@ -348,12 +348,13 @@ export const GET: CmsRoute = async ({ params, url, locals }) => {
   // ListView's own getPagePath, since both run server-side against the same collection config.
   const collection = getCollection(collectionSlug);
   if (collection.preview || collection.pathPrefix) {
+    const parents = new Map();
     for (const entry of docs as Array<Record<string, unknown>>) {
       const hasPreview = !!(collection.preview || (collection.pathPrefix && entry.slug));
       const pagePath = hasPreview
         ? typeof collection.preview === "string"
           ? collection.preview
-          : cmsRuntime.meta.getRouteForDocument(collectionSlug, entry)
+          : await cmsRuntime.meta.resolveRoute(collectionSlug, entry, { parents })
         : null;
       if (pagePath) {
         entry._pageHref = getPageHref(pagePath, !collection.drafts || entry._status === "published");

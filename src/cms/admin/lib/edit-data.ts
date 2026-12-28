@@ -2,13 +2,17 @@ import {
   SHARED_SECTIONS_COLLECTION,
   extractSharedSectionRefsFromDocument,
   getLabelField,
+  type DocumentRouteOptions,
   type SharedSectionOption,
 } from "../../core";
 import { canRead, canWrite } from "./access";
 
 type User = { id: string; role?: string; email?: string } | null | undefined;
 type CmsRuntime = Record<string, any> & {
-  meta: { getRouteForDocument: (slug: string, doc: any, locale?: string | null) => string };
+  meta: {
+    getRouteForDocument: (slug: string, doc: any, locale?: string | null) => string;
+    resolveRoute: (slug: string, doc: any, options?: Omit<DocumentRouteOptions, "defaultLocale">) => Promise<string>;
+  };
 };
 type RuntimeContext = Record<string, unknown>;
 type CollectionLike = { slug: string; fields: Record<string, any> };

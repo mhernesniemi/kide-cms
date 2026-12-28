@@ -13,6 +13,9 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versions are git tags
 
 - `DocumentsDataTable` in custom views takes `bulkActions` (extra entries in the selection menu) and `onRowsDragStart` /
   `onRowsDragEnd` (draggable rows).
+- `parentField` on a collection names the relation that holds a document's parent page. The admin's page addresses,
+  previews, resolved links and site search then include the parents' slugs (`/company/careers`). In code:
+  `await cms.meta.resolveRoute(collection, doc)`. Run `pnpm cms:reindex` after adding it to existing content.
 
 ### Fixed
 

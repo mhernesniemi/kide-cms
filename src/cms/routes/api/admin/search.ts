@@ -56,7 +56,8 @@ export const GET: CmsRoute = async ({ url, locals }) => {
   const ids = csv(url.searchParams.get("ids")).slice(0, MAX_IDS);
   const limit = Math.min(Math.max(Number(url.searchParams.get("limit")) || PICKER_DEFAULT_LIMIT, 1), PICKER_MAX_LIMIT);
 
-  const toResult = (collection: CollectionLike, doc: Record<string, unknown>): SearchResult => ({
+  const parents = new Map();
+  const toResult = async (collection: CollectionLike, doc: Record<string, unknown>): Promise<SearchResult> => ({
     collection: collection.slug,
     collectionLabel: collection.singleton ? "Single" : collection.labels.singular,
     docId: String(doc._id),
@@ -64,7 +65,7 @@ export const GET: CmsRoute = async ({ url, locals }) => {
       ? collection.labels.singular
       : String(doc[getLabelField(collection as any)] ?? doc.slug ?? doc._id),
     editUrl: `/admin/${collection.slug}/${doc._id}`,
-    href: cmsAny.meta?.getRouteForDocument?.(collection.slug, doc) ?? null,
+    href: (await cmsAny.meta?.resolveRoute?.(collection.slug, doc, { parents })) ?? null,
     status: typeof doc._status === "string" ? doc._status : null,
   });
 
@@ -105,7 +106,7 @@ export const GET: CmsRoute = async ({ url, locals }) => {
       })().catch(() => null);
 
       if (!docs) continue;
-      for (const doc of docs) results.push(toResult(collection, doc));
+      for (const doc of docs) results.push(await toResult(collection, doc));
     }
 
     return Response.json({ results, hasMore });
@@ -144,7 +145,7 @@ export const GET: CmsRoute = async ({ url, locals }) => {
 
     if (!docs) continue;
     for (const doc of docs) {
-      results.push(toResult(collection, doc));
+      results.push(await toResult(collection, doc));
       if (results.length >= PALETTE_TOTAL_CAP) break;
     }
     if (results.length >= PALETTE_TOTAL_CAP) break;

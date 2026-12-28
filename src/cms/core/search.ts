@@ -1,9 +1,9 @@
 import { and, eq, sql } from "drizzle-orm";
 
 import type { CollectionConfig, FieldConfig, RichTextDocument, SearchableConfig } from "./define";
-import { documentRoute, getLabelField, getTranslatableFieldNames } from "./define";
+import { getLabelField, getTranslatableFieldNames } from "./define";
 import { executeSql, isPostgres, selectSql } from "./dialect";
-import { withPublishedValues } from "./document-route";
+import { resolveDocumentRoute, withPublishedValues } from "./document-route";
 import { getDb } from "./runtime";
 import { getSchema } from "./schema";
 import { escapeHtml, richTextToPlainText } from "./values";
@@ -201,21 +201,67 @@ export const indexDocument = async (
   docId: string,
   locales: string[],
   defaultLocale?: string | null,
+  visited: Set<string> = new Set(),
 ): Promise<void> => {
   if (!isCollectionSearchable(collection)) return;
+  visited.add(docId);
   try {
     await ensureSearchSchema();
     const db = await getDb();
-    if (!isPostgres()) return await writeIndexRows(db, collection, docId, locales, defaultLocale);
-    // A create and its publish index the same document concurrently; the lock keeps their
-    // delete-then-insert from interleaving into duplicate rows.
-    await db.transaction(async (tx: any) => {
-      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${`kide:search:${collection.slug}:${docId}`}))`);
-      await writeIndexRows(tx, collection, docId, locales, defaultLocale);
-    });
+    const before = collection.parentField ? await indexedUrls(db, collection, docId) : "";
+    await writeDocument(db, collection, docId, locales, defaultLocale);
+    // The paths of the pages below contain this one's slug.
+    if (collection.parentField && before !== (await indexedUrls(db, collection, docId))) {
+      await reindexChildren(collection, docId, locales, defaultLocale, visited);
+    }
   } catch (error) {
     console.warn("[search] failed to index", collection.slug, docId, error);
   }
+};
+
+const indexedUrls = async (db: any, collection: CollectionConfig, docId: string): Promise<string> => {
+  const rows = await selectSql<{ locale: string; url: string }>(
+    db,
+    sql`SELECT locale, url FROM cms_search_index WHERE collection = ${collection.slug} AND doc_id = ${docId} ORDER BY locale`,
+  );
+  return JSON.stringify(rows.map((row) => [row.locale, row.url]));
+};
+
+/** Re-indexes the pages below a document whose own path changed or that was deleted. */
+export const reindexChildren = async (
+  collection: CollectionConfig,
+  parentId: string,
+  locales: string[],
+  defaultLocale?: string | null,
+  visited: Set<string> = new Set([parentId]),
+): Promise<void> => {
+  const main = (getSchema().cmsTables[collection.slug] as { main: any } | undefined)?.main;
+  if (!main || !collection.parentField) return;
+  try {
+    const db = await getDb();
+    const rows = await db.select({ id: main._id }).from(main).where(eq(main[collection.parentField], parentId));
+    for (const { id } of rows) {
+      if (!visited.has(String(id))) await indexDocument(collection, String(id), locales, defaultLocale, visited);
+    }
+  } catch (error) {
+    console.warn("[search] failed to index the pages below", collection.slug, parentId, error);
+  }
+};
+
+const writeDocument = async (
+  db: any,
+  collection: CollectionConfig,
+  docId: string,
+  locales: string[],
+  defaultLocale?: string | null,
+): Promise<void> => {
+  if (!isPostgres()) return await writeIndexRows(db, collection, docId, locales, defaultLocale);
+  // A create and its publish index the same document concurrently; the lock keeps their
+  // delete-then-insert from interleaving into duplicate rows.
+  await db.transaction(async (tx: any) => {
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${`kide:search:${collection.slug}:${docId}`}))`);
+    await writeIndexRows(tx, collection, docId, locales, defaultLocale);
+  });
 };
 
 const writeIndexRows = async (
@@ -278,7 +324,7 @@ const writeIndexRows = async (
       .map((chunk) => chunk.trim())
       .filter(Boolean);
     const body = bodyParts.join("\n\n");
-    const url = documentRoute(collection, doc, locale, defaultLocale);
+    const url = await resolveDocumentRoute(collection, doc, { locale, defaultLocale, db });
     const publishedAt = String(doc._publishedAt ?? doc._createdAt ?? "");
 
     await executeSql(

@@ -202,6 +202,9 @@ export type CollectionConfig = {
   labelField?: string;
   /** URL prefix for public pages (`"blog"`), or one per locale (`{ en: "blogs", fi: "blogit" }`). */
   pathPrefix?: string | Record<string, string>;
+  /** Relation field holding a document's parent page in the same collection; public paths then include the parents'
+   * slugs (`/company/careers`). */
+  parentField?: string;
   preview?: boolean | string;
   /** Whether documents may be picked as internal link targets in the admin.
    * Defaults to true for non-singleton collections with a `slug` field; set
@@ -681,6 +684,16 @@ export const withSite = (collection: CollectionConfig, options: WithSiteOptions 
       ...collection.fields,
     },
   };
+};
+
+export const assertParentFields = (config: CMSConfig) => {
+  for (const { slug, parentField, fields } of config.collections) {
+    if (!parentField) continue;
+    const field = fields[parentField];
+    if (field?.type !== "relation" || field.hasMany || field.collection !== slug) {
+      throw new Error(`parentField "${parentField}" of "${slug}" must be a single relation to "${slug}".`);
+    }
+  }
 };
 
 export const getCollectionMap = (config: CMSConfig) =>

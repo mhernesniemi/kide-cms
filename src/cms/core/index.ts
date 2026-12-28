@@ -30,6 +30,8 @@ export type { FieldModelEntry } from "./field-model";
 export { validateDocument, validateTranslations, importDocuments, renderModelMarkdown } from "./migrate";
 export type { ValidationIssue, ValidationResult, ImportItem, ImportReport } from "./migrate";
 
+export type { DocumentRouteOptions } from "./document-route";
+
 export {
   fields,
   defineCollection,

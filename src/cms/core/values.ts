@@ -304,7 +304,7 @@ export const resolveLinkUrl = async (
   if (!api?.findById) return fallback;
   const doc = await api.findById(link.docId).catch(() => null);
   if (!doc) return fallback;
-  return cms.meta?.getRouteForDocument?.(link.collection, doc) ?? fallback;
+  return (await cms.meta?.resolveRoute?.(link.collection, doc)) ?? fallback;
 };
 
 const renderNode = (node: RichTextNode): string => {

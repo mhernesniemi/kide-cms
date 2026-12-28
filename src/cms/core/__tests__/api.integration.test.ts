@@ -618,6 +618,63 @@ describe("translations", () => {
   });
 });
 
+describe("resolveRoute with parent pages", () => {
+  const page = async (title: string, data: Record<string, unknown> = {}) => {
+    const created = await (cms as any).pages.create({ title, ...data });
+    return (cms as any).pages.publish(created._id);
+  };
+  const route = (doc: any, options?: any) => cms.meta.resolveRoute("pages", doc, options);
+
+  it("joins the parents' slugs, skipping the front page", async () => {
+    const home = await page("Home");
+    const company = await page("Company", { parent: home._id });
+    const jobs = await page("Jobs", { parent: company._id });
+    const spain = await page("Spain", { parent: jobs._id });
+    expect(await route(home)).toBe("/");
+    expect(await route(company)).toBe("/company");
+    expect(await route(spain)).toBe("/company/jobs/spain");
+    expect(await resolveLinkUrl(cms as any, { url: "/old", docId: spain._id, collection: "pages" })).toBe(
+      "/company/jobs/spain",
+    );
+  });
+
+  it("uses each parent's slug in the document's language", async () => {
+    const pages = (cms as any).pages;
+    const parent = await page("Seekers");
+    const child = await page("Abroad", { parent: parent._id });
+    await pages.upsertTranslation(parent._id, "fi", { slug: "tyonhakijalle", _status: "published" });
+    await pages.upsertTranslation(child._id, "fi", { slug: "ulkomaille", _status: "published" });
+    expect(await route(await pages.findById(child._id, { locale: "fi" }))).toBe("/fi/tyonhakijalle/ulkomaille");
+    expect(await route(await pages.findById(child._id))).toBe("/seekers/abroad");
+  });
+
+  it("reads the live parent unless previewing", async () => {
+    const pages = (cms as any).pages;
+    const parent = await page("Before");
+    const child = await page("Below", { parent: parent._id });
+    await pages.update(parent._id, { slug: "after" });
+    expect(await route(child)).toBe("/before/below");
+    expect(await route(child, { status: "any" })).toBe("/after/below");
+    const draft = await pages.create({ title: "Secret" });
+    expect(await route(await page("Public", { parent: draft._id }))).toBe("/public");
+  });
+
+  it("stops at a parent loop", async () => {
+    const pages = (cms as any).pages;
+    const a = await page("Loop a");
+    const b = await page("Loop b", { parent: a._id });
+    await pages.update(a._id, { parent: b._id });
+    expect(await route(await pages.publish(a._id))).toBe("/loop-b/loop-a");
+  });
+
+  it("rejects a parentField that isn't a single relation to the collection itself", () => {
+    const broken = config.collections.map((entry) =>
+      entry.slug === "pages" ? { ...entry, parentField: "title" } : entry,
+    );
+    expect(() => createCms({ ...config, collections: broken })).toThrow(/must be a single relation to "pages"/);
+  });
+});
+
 describe("resolveLinkUrl", () => {
   it("resolves the current route from the stored document reference, surviving slug edits", async () => {
     const post = await (cms as any).posts.create({ title: "Linked doc", slug: "linked-doc" });

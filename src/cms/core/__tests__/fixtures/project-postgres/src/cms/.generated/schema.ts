@@ -102,6 +102,7 @@ export const cmsPages = pgTable("cms_pages", {
   summary: text("summary"),
   image: text("image"),
   relatedPosts: text("related_posts"),
+  parent: text("parent"),
   seoDescription: text("seo_description"),
   blocks: text("blocks"),
   _sourceLocale: text("_source_locale").notNull().default("en"),

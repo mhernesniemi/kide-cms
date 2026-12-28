@@ -92,6 +92,7 @@ const pages = defineCollection({
   slug: "pages",
   labels: { singular: "Page", plural: "Pages" },
   preview: true,
+  parentField: "parent",
   timestamps: true,
   drafts: true,
   searchable: true,
@@ -105,6 +106,7 @@ const pages = defineCollection({
     }),
     image: fields.image(),
     relatedPosts: fields.relation({ collection: "posts", hasMany: true }),
+    parent: fields.relation({ collection: "pages" }),
     seoDescription: fields.text({
       maxLength: 160,
       translatable: true,

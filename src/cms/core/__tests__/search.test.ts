@@ -134,3 +134,29 @@ describe("published content only", () => {
     expect(await search("luonnosteksti", { locale: "fi" })).toEqual([]);
   });
 });
+
+describe("parent pages", () => {
+  it("follows a renamed or deleted parent in the addresses of the pages below it", async () => {
+    const page = async (title: string, parent?: string) => {
+      const created = await cms.pages.create({ title, parent });
+      await cms.pages.publish(created._id);
+      return created._id as string;
+    };
+    const top = await page("Topmost");
+    const middle = await page("Middle", top);
+    await page("Leafpage", middle);
+    const url = async () => {
+      await flushTasks();
+      return (await search("leafpage", { locale: "en" }))[0]?.url;
+    };
+    expect(await url()).toBe("/topmost/middle/leafpage");
+
+    await cms.pages.update(top, { slug: "renamed" });
+    expect(await url()).toBe("/topmost/middle/leafpage");
+    await cms.pages.publish(top);
+    expect(await url()).toBe("/renamed/middle/leafpage");
+
+    await cms.pages.delete(top);
+    expect(await url()).toBe("/middle/leafpage");
+  });
+});

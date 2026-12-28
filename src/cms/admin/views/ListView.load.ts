@@ -165,12 +165,13 @@ export async function loadListView(url: URL, user: AdminUser, collection: Collec
 
   // Mirrors EditView's own hasPreview/previewUrl logic, so the listed URL matches
   // what the document's own "Preview" button links to.
-  const getPagePath = (entry: Record<string, unknown>): string | null => {
+  const parents = new Map();
+  const getPagePath = async (entry: Record<string, unknown>): Promise<string | null> => {
     const hasPreview = hasPageColumn && !!(collection.preview || (collection.pathPrefix && entry?.slug));
     if (!hasPreview) return null;
     return typeof collection.preview === "string"
       ? collection.preview
-      : cms.meta.getRouteForDocument(collection.slug, entry);
+      : cms.meta.resolveRoute(collection.slug, entry, { parents });
   };
 
   const COLUMN_LABELS: Record<string, string> = {
@@ -199,8 +200,9 @@ export async function loadListView(url: URL, user: AdminUser, collection: Collec
     return formatFieldValue(collection.fields[column], entry[column], relationLabels);
   };
 
-  const tableRows = docs.map((entry: Record<string, unknown>) => {
-    const pagePath = getPagePath(entry);
+  const pagePaths: Array<string | null> = await Promise.all(docs.map(getPagePath));
+  const tableRows = docs.map((entry: Record<string, unknown>, index: number) => {
+    const pagePath = pagePaths[index];
     return {
       id: String(entry._id),
       // Filtered by a language: open that language's tab (for "Missing …", the translation form).
