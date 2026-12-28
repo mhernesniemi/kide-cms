@@ -34,6 +34,15 @@ const normalizeCustomUser = (value: Record<string, unknown> | null): SessionUser
   };
 };
 
+const resolveRequestUser = async (request: Request) => {
+  const provider = config.admin?.auth?.provider;
+  if (resolveAdminAuth(config).provider === "custom" && typeof provider === "object") {
+    return { session: null, user: normalizeCustomUser(await provider.getSession(request)) };
+  }
+  const session = await resolveAdminSession(request);
+  return { session, user: session?.user ?? null };
+};
+
 type Next = () => Promise<Response>;
 
 /** Kide's request middleware, host-neutral: hosts call it for every request. */
@@ -71,7 +80,7 @@ const handle = async (context: CmsContext, next: Next) => {
 
   // `?preview` exposes draft content on public pages; require a session (unauth → strip it).
   if (context.url.searchParams.has("preview")) {
-    const previewUser = (await resolveAdminSession(context.request))?.user ?? null;
+    const { user: previewUser } = await resolveRequestUser(context.request);
     if (!previewUser) {
       const clean = new URL(context.url);
       clean.searchParams.delete("preview");
@@ -202,16 +211,7 @@ const handle = async (context: CmsContext, next: Next) => {
     return serve();
   }
 
-  const auth = resolveAdminAuth(config);
-  const customProvider = config.admin?.auth?.provider;
-  const session =
-    auth.provider === "custom" && typeof customProvider === "object"
-      ? null
-      : await resolveAdminSession(context.request);
-  const user =
-    auth.provider === "custom" && typeof customProvider === "object"
-      ? normalizeCustomUser(await customProvider.getSession(context.request))
-      : (session?.user ?? null);
+  const { session, user } = await resolveRequestUser(context.request);
   // A sliding-session refresh re-issues the cookie; pass it through.
   const withSessionCookies = (response: Response) => {
     for (const cookie of session?.setCookies ?? []) response.headers.append("Set-Cookie", cookie);

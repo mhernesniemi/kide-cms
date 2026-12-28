@@ -11,6 +11,7 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versions are git tags
 
 ### Fixed
 
+- Live preview works with a custom auth provider (`customAuth`); `?preview` was stripped from the URL.
 - "Edit this page" opens the document in the language of the page, taken from `<html lang>`; it opened the language the
   editor last worked in.
 - A read-only image field shows the picture, for example on a translation tab; it showed the file path.
