@@ -9,6 +9,8 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versions are git tags
 
 ## [Unreleased]
 
+## [0.48.0] - 2026-12-28
+
 ### Added
 
 - `DocumentsDataTable` in custom views takes `bulkActions` (extra entries in the selection menu) and `onRowsDragStart` /
