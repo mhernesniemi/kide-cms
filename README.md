@@ -15,7 +15,7 @@ Define collections in TypeScript and get a generated admin UI and typed content 
 
 **Lives in your app, not a headless service.** Kide runs inside your own server: collections in TypeScript, content read through a function call instead of HTTP, the admin served at your domain and deployed with your code.
 
-**No plugin API.** You extend Kide the way you extend any code you own. Small needs are lifecycle hooks. Need more? `pnpm exec kide eject` moves the runtime, routes, and admin into `src/cms/` to read, change, and audit. Package mode when you want a dependency, embedded when you want the source.
+**No plugin API.** You extend Kide the way you extend any code you own. Small needs are lifecycle hooks. Need more? `pnpm exec kide eject` moves the runtime, routes, and admin into `src/cms/` to read, change, and audit.
 
 **A complete admin for editors.** Your schema stays in TypeScript, and editors get:
 
@@ -32,10 +32,7 @@ Define collections in TypeScript and get a generated admin UI and typed content 
 pnpx create-kide-app
 ```
 
-Pick how the runtime lives in your project:
-
-- **Package** - the runtime is an `@kidecms/core` npm dependency in `node_modules`. Updates are a version bump.
-- **Embedded** - the CMS runtime, admin UI, and routes sit in `src/cms/` as part of your project. Everything is there to read, debug, and change. Upgrades come as patches you review and apply yourself.
+The runtime is an `@kidecms/core` npm dependency, so updates are a version bump. To change the runtime itself, `pnpm exec kide eject` moves it into `src/cms/` (one-way); after that you merge updates yourself.
 
 Pick a deploy target:
 
