@@ -9,6 +9,11 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versions are git tags
 
 ## [Unreleased]
 
+### Added
+
+- `DocumentsDataTable` in custom views takes `bulkActions` (extra entries in the selection menu) and `onRowsDragStart` /
+  `onRowsDragEnd` (draggable rows).
+
 ### Fixed
 
 - A long document name in a relation field no longer pushes the sidebar column off the screen.
