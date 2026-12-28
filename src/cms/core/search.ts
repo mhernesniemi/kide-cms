@@ -3,6 +3,7 @@ import { and, eq, sql } from "drizzle-orm";
 import type { CollectionConfig, FieldConfig, RichTextDocument, SearchableConfig } from "./define";
 import { documentRoute, getLabelField, getTranslatableFieldNames } from "./define";
 import { executeSql, isPostgres, selectSql } from "./dialect";
+import { withPublishedValues } from "./document-route";
 import { getDb } from "./runtime";
 import { getSchema } from "./schema";
 import { escapeHtml, richTextToPlainText } from "./values";
@@ -237,7 +238,7 @@ const writeIndexRows = async (
 
   const rows = await db.select().from(tables.main).where(eq(tables.main._id, docId)).limit(1);
   if (rows.length === 0) return;
-  const base = parseJsonFields(collection, rows[0] as Record<string, unknown>);
+  const base = parseJsonFields(collection, withPublishedValues(rows[0] as Record<string, unknown>));
 
   // Published-only — if the collection supports drafts and this doc isn't published, skip.
   if (collection.drafts && base._status !== "published") return;
@@ -257,8 +258,8 @@ const writeIndexRows = async (
         .from(tables.translations)
         .where(and(eq(tables.translations._entityId, docId), eq(tables.translations._languageCode, locale)))
         .limit(1);
-      if (trRows.length > 0) {
-        const translation = parseJsonFields(collection, trRows[0] as Record<string, unknown>);
+      if (trRows.length > 0 && !(collection.drafts && trRows[0]._status !== "published")) {
+        const translation = parseJsonFields(collection, withPublishedValues(trRows[0] as Record<string, unknown>));
         for (const fieldName of translatableFields) {
           if (translation[fieldName] !== undefined && translation[fieldName] !== null) {
             doc[fieldName] = translation[fieldName];

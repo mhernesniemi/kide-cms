@@ -110,3 +110,27 @@ describe("search", () => {
     expect(hitIds(await search("kiekko", { locale: "en" }))).toEqual([ids.hockey]);
   });
 });
+
+describe("published content only", () => {
+  it("keeps unpublished edits of a live document out of the index", async () => {
+    const post = await cms.posts.create({ title: "Live wording", body: paragraph("Original paragraph.") });
+    await cms.posts.publish(post._id);
+    await cms.posts.update(post._id, { title: "Embargoed wording", slug: "embargoed" });
+    await flushTasks();
+    expect(hitIds(await search("embargoed", { locale: "en" }))).not.toContain(post._id);
+    const [hit] = await search("live wording", { locale: "en", collections: ["posts"] });
+    expect(hit).toMatchObject({ docId: post._id, url: "/blog/live-wording" });
+
+    await cms.posts.publish(post._id);
+    await flushTasks();
+    expect(hitIds(await search("embargoed", { locale: "en" }))).toContain(post._id);
+  });
+
+  it("does not index a translation that isn't published", async () => {
+    const post = await cms.posts.create({ title: "Bilingual", body: paragraph("Text.") });
+    await cms.posts.publish(post._id);
+    await cms.posts.upsertTranslation(post._id, "fi", { title: "Luonnosteksti" });
+    await flushTasks();
+    expect(await search("luonnosteksti", { locale: "fi" })).toEqual([]);
+  });
+});
