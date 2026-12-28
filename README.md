@@ -15,7 +15,7 @@ Define collections in TypeScript and get a generated admin UI and typed content 
 
 **Lives in your app, not a headless service.** Kide runs inside your own server: collections in TypeScript, content read through a function call instead of HTTP, the admin served at your domain and deployed with your code.
 
-**No plugin API.** You extend Kide the way you extend any code you own. Small needs are lifecycle hooks. Need more? `pnpm exec kide eject` moves the runtime, routes, and admin into `src/cms/` to read, change, and audit.
+**No plugin API.** Nothing to learn, wait for or outgrow: you extend Kide with plain code in your own repo. Start with lifecycle hooks, custom fields and custom admin views. Need more? `pnpm exec kide eject` moves the runtime, routes, and admin into `src/cms/` to read, change, and audit.
 
 **A complete admin for editors.** Your schema stays in TypeScript, and editors get:
 
