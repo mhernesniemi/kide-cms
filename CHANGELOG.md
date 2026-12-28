@@ -21,6 +21,10 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versions are git tags
 - The editor heading follows the collection's label field while typing, not only a field called `title`. A singleton keeps
   its own name as the heading.
 
+### Changed
+
+- Selected documents in a relation field look like repeater rows: same background, text colour and spacing.
+
 ## [0.47.3] - 2026-12-22
 
 ### Fixed

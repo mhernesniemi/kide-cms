@@ -56,33 +56,32 @@ function SortableRow({
     <div
       ref={setNodeRef}
       style={{ transform: CSS.Transform.toString(transform), transition }}
-      className={cn(
-        "bg-field flex items-center gap-2 rounded-lg border px-3 py-2 transition-colors",
-        isDragging && "z-10 opacity-90 shadow-lg",
-      )}
+      className={cn("bg-card overflow-hidden rounded-lg border", isDragging && "z-10 opacity-90 shadow-lg")}
     >
-      <button
-        type="button"
-        ref={setActivatorNodeRef}
-        data-drag-handle
-        className="text-muted-foreground/50 hover:text-muted-foreground -ml-1 cursor-grab touch-none rounded p-1 transition-colors active:cursor-grabbing"
-        {...attributes}
-        {...listeners}
-      >
-        <GripVertical className="size-4" />
-      </button>
-      <span className="text-muted-foreground text-xs font-medium">#{index + 1}</span>
-      <span className="min-w-0 flex-1 truncate text-sm">{label}</span>
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon"
-        title="Remove"
-        className="text-muted-foreground hover:text-destructive size-7"
-        onClick={onRemove}
-      >
-        <Trash2 className="size-3.5" />
-      </Button>
+      <div className="bg-muted-strong/50 flex items-center gap-2 px-3 py-2">
+        <button
+          type="button"
+          ref={setActivatorNodeRef}
+          data-drag-handle
+          className="text-muted-foreground/50 hover:text-muted-foreground -ml-1 cursor-grab touch-none rounded p-1 transition-colors active:cursor-grabbing"
+          {...attributes}
+          {...listeners}
+        >
+          <GripVertical className="size-4" />
+        </button>
+        <span className="text-muted-foreground text-xs font-medium">#{index + 1}</span>
+        <span className="text-foreground/70 min-w-0 flex-1 truncate text-sm">{label}</span>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-xs"
+          title="Remove"
+          className="text-muted-foreground hover:text-destructive"
+          onClick={onRemove}
+        >
+          <Trash2 className="size-3.5" />
+        </Button>
+      </div>
     </div>
   );
 }
@@ -196,7 +195,7 @@ export default function RelationField({
       {hasMany && selected.length > 0 && (
         <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
           <SortableContext items={selected} strategy={verticalListSortingStrategy}>
-            <div className="grid gap-2">
+            <div className="grid gap-3">
               {selected.map((id, index) => (
                 <SortableRow key={id} id={id} index={index} label={getLabel(id)} onRemove={() => remove(id)} />
               ))}
