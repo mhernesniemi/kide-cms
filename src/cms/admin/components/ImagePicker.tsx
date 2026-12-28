@@ -1,6 +1,7 @@
 import { useState, useRef, useCallback, useEffect } from "react";
 import { ImagePlus, Loader2, Upload, X } from "lucide-react";
-import { cn, thumbnail } from "../lib/utils";
+import { useAsset } from "../lib/use-asset";
+import { cn, focalPointStyle, thumbnail } from "../lib/utils";
 import { Button } from "./ui/button";
 import AssetEditSheet from "./AssetEditSheet";
 import ImageBrowseDialog from "./ImageBrowseDialog";
@@ -15,26 +16,15 @@ type Props = {
 
 export default function ImagePicker({ name, value: initialValue, placeholder, onChange: onChangeProp }: Props) {
   const [value, setValue] = useState(initialValue ?? "");
-  const [assetId, setAssetId] = useState<string | null>(null);
+  const [asset, setAsset] = useAsset(value);
+  const [inherited] = useAsset(value ? undefined : placeholder);
+  const assetId = asset?._id ?? null;
   const [localPreview, setLocalPreview] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
   const [open, setOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const hiddenRef = useRef<HTMLInputElement>(null);
-
-  // Resolve asset ID from URL on mount
-  useEffect(() => {
-    if (!value) return;
-    fetch(`/api/cms/assets?url=${encodeURIComponent(value)}`)
-      .then((res) => (res.ok ? res.json() : null))
-      .then((asset) => {
-        if (asset?._id) {
-          setAssetId(asset._id);
-        }
-      })
-      .catch(() => {});
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Notify the form of value changes so UnsavedGuard detects them
   const prevValueRef = useRef(value);
@@ -57,7 +47,7 @@ export default function ImagePicker({ name, value: initialValue, placeholder, on
         if (!res.ok) throw new Error("Upload failed");
         const asset = await res.json();
         setValue(asset.url);
-        setAssetId(asset._id);
+        setAsset(asset);
         onChangeProp?.(asset.url);
       } catch (e) {
         console.error("Upload failed:", e);
@@ -66,7 +56,7 @@ export default function ImagePicker({ name, value: initialValue, placeholder, on
         setUploading(false);
       }
     },
-    [onChangeProp],
+    [onChangeProp, setAsset],
   );
 
   const handleFileChange = useCallback(
@@ -87,7 +77,12 @@ export default function ImagePicker({ name, value: initialValue, placeholder, on
 
       {!value && placeholder && (
         <div className="block size-40 overflow-hidden rounded-lg border border-dashed" title="Inherited">
-          <img src={thumbnail(placeholder)} alt="" className="size-full object-cover opacity-40" />
+          <img
+            src={thumbnail(placeholder)}
+            alt=""
+            className="size-full object-cover opacity-40"
+            style={inherited ? focalPointStyle(inherited) : undefined}
+          />
         </div>
       )}
 
@@ -104,7 +99,12 @@ export default function ImagePicker({ name, value: initialValue, placeholder, on
                 assetId && "hover:border-foreground/50 cursor-pointer",
               )}
             >
-              <img src={imgSrc} alt="" className="size-full object-cover" />
+              <img
+                src={imgSrc}
+                alt=""
+                className="size-full object-cover"
+                style={asset ? focalPointStyle(asset) : undefined}
+              />
             </button>
           ) : (
             <div className="bg-field flex size-40 items-center justify-center rounded-lg border">
@@ -118,7 +118,7 @@ export default function ImagePicker({ name, value: initialValue, placeholder, on
               if (localPreview) URL.revokeObjectURL(localPreview);
               setLocalPreview(null);
               setValue("");
-              setAssetId(null);
+              setAsset(null);
               onChangeProp?.("");
             }}
             className="border-foreground/25 hover:border-foreground bg-background/80 absolute top-2 right-2 flex size-5 items-center justify-center rounded border opacity-0 backdrop-blur-sm transition-[opacity,border-color] group-hover:opacity-100 focus-visible:opacity-100"
@@ -150,9 +150,10 @@ export default function ImagePicker({ name, value: initialValue, placeholder, on
         assetId={assetId}
         open={editOpen}
         onOpenChange={setEditOpen}
+        onSaved={setAsset}
         onDeleted={() => {
           setValue("");
-          setAssetId(null);
+          setAsset(null);
           onChangeProp?.("");
         }}
       />
@@ -164,7 +165,7 @@ export default function ImagePicker({ name, value: initialValue, placeholder, on
           if (localPreview) URL.revokeObjectURL(localPreview);
           setLocalPreview(null);
           setValue(asset.url);
-          setAssetId(asset._id);
+          setAsset(asset);
           onChangeProp?.(asset.url);
         }}
       />

@@ -11,6 +11,7 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versions are git tags
 
 ### Fixed
 
+- An image field's thumbnail is cropped around the image's focal point; it was always centred.
 - Selecting text in the editor continues when the cursor leaves the field; it froze at the edge. Existing projects: run
   `pnpm update 'prosemirror-*' --depth 100`.
 - Live preview works with a custom auth provider (`customAuth`); `?preview` was stripped from the URL.
