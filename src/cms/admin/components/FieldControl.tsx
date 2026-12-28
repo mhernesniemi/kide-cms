@@ -161,7 +161,7 @@ export function FieldControl(props: FieldControlProps) {
 
   return (
     <div
-      className="group/field grid gap-2"
+      className="group/field grid grid-cols-1 gap-2"
       data-field-name={name}
       {...(field.condition
         ? {

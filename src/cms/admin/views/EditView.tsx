@@ -438,7 +438,7 @@ export function EditView(props: EditViewData) {
                             />
                           );
                           const fields = (
-                            <div className={cn("grid", variant === "record" ? "gap-6" : "gap-8")}>
+                            <div className={cn("grid grid-cols-1", variant === "record" ? "gap-6" : "gap-8")}>
                               {getFieldGroups(collection, visibleFields).map((run, runIndex) =>
                                 run.group && run.collapsible ? (
                                   <details
@@ -464,14 +464,14 @@ export function EditView(props: EditViewData) {
                                         <path d="m9 18 6-6-6-6" />
                                       </svg>
                                     </summary>
-                                    <div className="grid gap-6 p-4">{run.fields.map(renderField)}</div>
+                                    <div className="grid grid-cols-1 gap-6 p-4">{run.fields.map(renderField)}</div>
                                   </details>
                                 ) : run.group ? (
                                   <section key={runIndex} className="overflow-hidden rounded-lg border">
                                     <h3 className="bg-muted-strong/70 text-foreground/80 border-b px-4 py-2.5 text-sm font-medium">
                                       {run.group}
                                     </h3>
-                                    <div className="grid gap-6 p-4">{run.fields.map(renderField)}</div>
+                                    <div className="grid grid-cols-1 gap-6 p-4">{run.fields.map(renderField)}</div>
                                   </section>
                                 ) : (
                                   <Fragment key={runIndex}>{run.fields.map(renderField)}</Fragment>
@@ -491,11 +491,11 @@ export function EditView(props: EditViewData) {
                     </div>
 
                     {hasSidebarColumn && (
-                      <div className="text-sm lg:border-l lg:pl-8 [&_button]:text-sm [&_input]:text-sm [&_select]:text-sm [&_textarea]:text-sm">
+                      <div className="min-w-0 text-sm lg:border-l lg:pl-8 [&_button]:text-sm [&_input]:text-sm [&_select]:text-sm [&_textarea]:text-sm">
                         <div className="space-y-6">
                           {effectiveSidebarFieldSets.map((set, setIndex) => {
                             const fields = (
-                              <div className="grid gap-6">
+                              <div className="grid grid-cols-1 gap-6">
                                 {set.fields.filter(isVisible).map((fieldName) => (
                                   <div key={fieldName}>
                                     <FieldControl
