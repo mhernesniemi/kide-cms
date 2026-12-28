@@ -11,6 +11,8 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versions are git tags
 
 ### Fixed
 
+- Selecting text in the editor continues when the cursor leaves the field; it froze at the edge. Existing projects: run
+  `pnpm update 'prosemirror-*' --depth 100`.
 - Live preview works with a custom auth provider (`customAuth`); `?preview` was stripped from the URL.
 - "Edit this page" opens the document in the language of the page, taken from `<html lang>`; it opened the language the
   editor last worked in.
