@@ -9,6 +9,8 @@ Format: [Keep a Changelog](https://keepachangelog.com). Versions are git tags
 
 ## [Unreleased]
 
+## [0.48.1] - 2026-12-29
+
 ### Fixed
 
 - Site search no longer lists a document twice when it is published right after it is created. Run `pnpm cms:reindex` once
