@@ -9,7 +9,7 @@ import config from "./fixtures/config";
 import { createCms } from "../api";
 import { configureCmsRuntime, flushTasks, resetCmsRuntime } from "../runtime";
 import { initSchema, resetSchema } from "../schema";
-import { reindexAll, resetSearchSchemaCache, search } from "../search";
+import { indexDocument, reindexAll, resetSearchSchemaCache, search } from "../search";
 
 let database: TestDatabase;
 let cms: Record<string, any>;
@@ -158,5 +158,50 @@ describe("parent pages", () => {
 
     await cms.pages.delete(top);
     expect(await url()).toBe("/middle/leafpage");
+  });
+});
+
+describe("overlapping index runs", () => {
+  const collectionOf = (slug: string) => config.collections.find((collection) => collection.slug === slug)!;
+  const indexed = async (id: string) => {
+    await flushTasks();
+    return database.query<{ locale: string; title: string }>(
+      "SELECT locale, title FROM cms_search_index WHERE doc_id = ? ORDER BY locale",
+      [id],
+    );
+  };
+  const rowsFor = (title: string) => ["en", "fi"].map((locale) => ({ locale, title }));
+
+  it("indexes a page once when it is published right after it is created", async () => {
+    const parent = await cms.pages.create({ title: "Overlap parent" });
+    await cms.pages.publish(parent._id);
+    const child = await cms.pages.create({ title: "Overlap child", parent: parent._id });
+    await cms.pages.publish(child._id);
+    expect(await indexed(parent._id)).toEqual(rowsFor("Overlap parent"));
+    expect(await indexed(child._id)).toEqual(rowsFor("Overlap child"));
+  });
+
+  it.each(["pages", "posts"])("keeps one row per language when several runs overlap in %s", async (slug) => {
+    const doc = await cms[slug].create({ title: "Overlap many" });
+    await cms[slug].publish(doc._id);
+    await Promise.all(Array.from({ length: 5 }, () => indexDocument(collectionOf(slug), doc._id, ["en", "fi"], "en")));
+    expect(await indexed(doc._id)).toEqual(rowsFor("Overlap many"));
+  });
+
+  it("ends with the newest content, not that of a slower older run", async () => {
+    const parent = await cms.pages.create({ title: "Overlap slow parent" });
+    await cms.pages.publish(parent._id);
+    const page = await cms.pages.create({ title: "Overlap old", parent: parent._id });
+    await cms.pages.publish(page._id);
+    await cms.pages.update(page._id, { title: "Overlap new", parent: null });
+    await cms.pages.publish(page._id);
+    expect(await indexed(page._id)).toEqual(rowsFor("Overlap new"));
+  });
+
+  it("does not bring back a document deleted while it was being indexed", async () => {
+    const page = await cms.pages.create({ title: "Overlap deleted" });
+    await cms.pages.publish(page._id);
+    await cms.pages.delete(page._id);
+    expect(await indexed(page._id)).toEqual([]);
   });
 });

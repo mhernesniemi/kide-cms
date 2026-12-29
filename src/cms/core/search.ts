@@ -1,4 +1,5 @@
 import { and, eq, sql } from "drizzle-orm";
+import { sqliteTable, text } from "drizzle-orm/sqlite-core";
 
 import type { CollectionConfig, FieldConfig, RichTextDocument, SearchableConfig } from "./define";
 import { getLabelField, getTranslatableFieldNames } from "./define";
@@ -191,9 +192,20 @@ const resolveSearchableFieldNames = (collection: CollectionConfig): string[] => 
   return cfg.fields;
 };
 
+// The newest run per document. An older one that is still reading gives up instead of writing outdated rows.
+const latestRuns = new Map<string, symbol>();
+
+const startRun = (collectionSlug: string, docId: string) => {
+  const key = `${collectionSlug}:${docId}`;
+  const run = Symbol(key);
+  latestRuns.set(key, run);
+  const isLatest = () => latestRuns.get(key) === run;
+  return { isLatest, end: () => void (isLatest() && latestRuns.delete(key)) };
+};
+
 /**
- * Re-indexes a single document across all supported locales. Always deletes existing rows first,
- * then inserts fresh rows for each locale where the document is published. Idempotent.
+ * Re-indexes a single document across all supported locales: replaces its rows with fresh ones
+ * for each locale where the document is published. Idempotent, also when runs overlap.
  * Errors are logged but never thrown — search must never break a write.
  */
 export const indexDocument = async (
@@ -205,17 +217,20 @@ export const indexDocument = async (
 ): Promise<void> => {
   if (!isCollectionSearchable(collection)) return;
   visited.add(docId);
+  const run = startRun(collection.slug, docId);
   try {
     await ensureSearchSchema();
     const db = await getDb();
     const before = collection.parentField ? await indexedUrls(db, collection, docId) : "";
-    await writeDocument(db, collection, docId, locales, defaultLocale);
+    await writeDocument(db, collection, docId, locales, defaultLocale, run.isLatest);
     // The paths of the pages below contain this one's slug.
     if (collection.parentField && before !== (await indexedUrls(db, collection, docId))) {
       await reindexChildren(collection, docId, locales, defaultLocale, visited);
     }
   } catch (error) {
     console.warn("[search] failed to index", collection.slug, docId, error);
+  } finally {
+    run.end();
   }
 };
 
@@ -248,29 +263,61 @@ export const reindexChildren = async (
   }
 };
 
+const ftsIndex = sqliteTable("cms_search_index", {
+  title: text().notNull(),
+  body: text().notNull(),
+  collection: text().notNull(),
+  docId: text("doc_id").notNull(),
+  locale: text().notNull(),
+  url: text().notNull(),
+  status: text().notNull(),
+  publishedAt: text("published_at").notNull(),
+});
+
+type IndexRow = typeof ftsIndex.$inferInsert;
+
 const writeDocument = async (
   db: any,
   collection: CollectionConfig,
   docId: string,
   locales: string[],
-  defaultLocale?: string | null,
+  defaultLocale: string | null | undefined,
+  isLatest: () => boolean,
 ): Promise<void> => {
-  if (!isPostgres()) return await writeIndexRows(db, collection, docId, locales, defaultLocale);
-  // A create and its publish index the same document concurrently; the lock keeps their
-  // delete-then-insert from interleaving into duplicate rows.
-  await db.transaction(async (tx: any) => {
-    await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${`kide:search:${collection.slug}:${docId}`}))`);
-    await writeIndexRows(tx, collection, docId, locales, defaultLocale);
-  });
+  if (isPostgres()) {
+    // Other server processes index too; the lock keeps their delete-then-insert from interleaving with this one.
+    await db.transaction(async (tx: any) => {
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${`kide:search:${collection.slug}:${docId}`}))`);
+      const rows = await buildRows(tx, collection, docId, locales, defaultLocale);
+      if (!isLatest()) return;
+      await tx.execute(sql`DELETE FROM cms_search_index WHERE collection = ${collection.slug} AND doc_id = ${docId}`);
+      for (const row of rows) {
+        await tx.execute(sql`INSERT INTO cms_search_index (title, body, collection, doc_id, locale, url, status, published_at)
+          VALUES (${row.title}, ${row.body}, ${row.collection}, ${row.docId}, ${row.locale}, ${row.url}, ${row.status}, ${row.publishedAt})`);
+      }
+    });
+    return;
+  }
+
+  const rows = await buildRows(db, collection, docId, locales, defaultLocale);
+  if (!isLatest()) return;
+  const statements = [
+    db.delete(ftsIndex).where(and(eq(ftsIndex.collection, collection.slug), eq(ftsIndex.docId, docId))),
+    ...rows.map((row) => db.insert(ftsIndex).values(row)),
+  ];
+  // One step, so another run can't get in between: a batch on D1. better-sqlite3 executes inside run(),
+  // so don't await between the statements.
+  if (typeof db.batch === "function") await db.batch(statements);
+  else await Promise.all(statements.map((statement) => statement.run()));
 };
 
-const writeIndexRows = async (
+const buildRows = async (
   db: any,
   collection: CollectionConfig,
   docId: string,
   locales: string[],
   defaultLocale?: string | null,
-): Promise<void> => {
+): Promise<IndexRow[]> => {
   const schema = getSchema();
   const tables = schema.cmsTables[collection.slug] as
     | {
@@ -278,16 +325,14 @@ const writeIndexRows = async (
         translations?: any;
       }
     | undefined;
-  if (!tables) return;
-
-  await executeSql(db, sql`DELETE FROM cms_search_index WHERE collection = ${collection.slug} AND doc_id = ${docId}`);
+  if (!tables) return [];
 
   const rows = await db.select().from(tables.main).where(eq(tables.main._id, docId)).limit(1);
-  if (rows.length === 0) return;
+  if (rows.length === 0) return [];
   const base = parseJsonFields(collection, withPublishedValues(rows[0] as Record<string, unknown>));
 
   // Published-only — if the collection supports drafts and this doc isn't published, skip.
-  if (collection.drafts && base._status !== "published") return;
+  if (collection.drafts && base._status !== "published") return [];
 
   const translatableFields = getTranslatableFieldNames(collection);
   const hasTranslations = !!tables.translations && translatableFields.length > 0;
@@ -295,6 +340,7 @@ const writeIndexRows = async (
 
   const searchableFieldNames = resolveSearchableFieldNames(collection);
   const labelField = getLabelField(collection);
+  const indexRows: IndexRow[] = [];
 
   for (const locale of localesToIndex) {
     const doc: Record<string, unknown> = { ...base };
@@ -327,21 +373,30 @@ const writeIndexRows = async (
     const url = await resolveDocumentRoute(collection, doc, { locale, defaultLocale, db });
     const publishedAt = String(doc._publishedAt ?? doc._createdAt ?? "");
 
-    await executeSql(
-      db,
-      sql`INSERT INTO cms_search_index (title, body, collection, doc_id, locale, url, status, published_at)
-          VALUES (${title}, ${body}, ${collection.slug}, ${docId}, ${locale ?? ""}, ${url}, 'published', ${publishedAt})`,
-    );
+    indexRows.push({
+      title,
+      body,
+      collection: collection.slug,
+      docId,
+      locale: locale ?? "",
+      url,
+      status: "published",
+      publishedAt,
+    });
   }
+  return indexRows;
 };
 
 export const removeDocument = async (collectionSlug: string, docId: string): Promise<void> => {
+  const run = startRun(collectionSlug, docId);
   try {
     await ensureSearchSchema();
     const db = await getDb();
     await executeSql(db, sql`DELETE FROM cms_search_index WHERE collection = ${collectionSlug} AND doc_id = ${docId}`);
   } catch (error) {
     console.warn("[search] failed to remove", collectionSlug, docId, error);
+  } finally {
+    run.end();
   }
 };
 
